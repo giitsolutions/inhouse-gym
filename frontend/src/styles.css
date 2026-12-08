@@ -2034,7 +2034,7 @@ body{background:#fff;color:#151515;font-family:'Karla',Arial,sans-serif}
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  background-attachments: scroll;
+  background-attachment: scroll;
 
   box-sizing: border-box;
 }
@@ -2854,9 +2854,12 @@ body{background:#fff;color:#151515;font-family:'Karla',Arial,sans-serif}
 
 /* Customer rental-details popup — larger and easier to read */
 .rental-details-modal {
-  width: min(760px, calc(100% - 30px)) !important;
-  padding: 42px !important;
+  width: min(700px, calc(100% - 30px)) !important;
+  max-height: calc(100vh - 40px) !important;
+  overflow-y: auto !important;
+  padding: 28px !important;
   border-radius: 10px !important;
+  margin: auto !important;
 }
 
 .rental-details-modal .section-kicker {
@@ -2865,50 +2868,50 @@ body{background:#fff;color:#151515;font-family:'Karla',Arial,sans-serif}
 }
 
 .rental-details-modal h2 {
-  font-size: 42px !important;
-  margin: 7px 0 28px !important;
+  font-size: 34px !important;
+  margin: 5px 0 18px !important;
 }
 
 .rental-detail-top {
-  gap: 24px !important;
-  padding: 22px !important;
+  gap: 18px !important;
+  padding: 16px !important;
 }
 
 .rental-detail-top img {
-  width: 155px !important;
-  height: 120px !important;
+  width: 125px !important;
+  height: 100px !important;
 }
 
 .rental-detail-top p {
-  font-size: 14px !important;
-  margin: 10px 0 !important;
+  font-size: 12px !important;
+  margin: 6px 0 !important;
 }
 
 .rental-detail-top b {
-  font-size: 27px !important;
+  font-size: 23px !important;
 }
 
 .rental-detail-top small {
-  font-size: 13px !important;
-  margin-top: 7px !important;
+  font-size: 11px !important;
+  margin-top: 5px !important;
 }
 
 .rental-detail-grid {
-  margin-top: 22px !important;
+  margin-top: 16px !important;
 }
 
 .rental-detail-grid > div {
-  padding: 19px !important;
-  gap: 7px !important;
+  padding: 14px !important;
+  gap: 5px !important;
 }
 
 .rental-detail-grid span {
-  font-size: 11px !important;
-  letter-spacing: 1px !important;
+  font-size: 10px !important;
+  letter-spacing: .8px !important;
 }
 
 .rental-detail-grid b {
-  font-size: 16px !important;
+  font-size: 14px !important;
 }
 
 .cancel-rental-btn {
@@ -5115,23 +5118,6 @@ body{background:#fff;color:#151515;font-family:'Karla',Arial,sans-serif}
 .equipment-switch input:focus-visible + .switch-slider{
   outline:2px solid rgba(122,203,145,.45);
   outline-offset:2px;
-}
-.equipment-status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.status-enabled {
-  font-size: 13px;
-  font-weight: 600;
-  color: #4b9b63;
-}
-
-.status-disabled {
-  font-size: 13px;
-  font-weight: 600;
-  color: #888;
 }
 /* Equipment Detail Page - Bigger & Darker Text */
 
@@ -8513,4 +8499,220 @@ html, body, #root {
   .header-inner{padding:0 10px !important;gap:8px !important}
   .mobile-menu{flex-basis:32px !important;width:32px !important;height:32px !important}
   .logo{width:104px !important;height:32px !important}
+}
+
+/* =====================================================================
+   MOBILE POLISH v2 (final layer) - InHouseGym
+   Everything below only affects screens <= 760px. Placed LAST and uses
+   the #root prefix so it wins over the older stacked mobile blocks.
+   ===================================================================== */
+@media (max-width: 760px){
+
+  /* ---------- Header: hamburger | logo | cart + account ---------- */
+  #root .header{height:62px!important;min-height:62px!important;background:rgba(255,255,255,.97)!important;-webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important;border-bottom:1px solid rgba(227,27,35,.10)!important;box-shadow:0 2px 14px rgba(0,0,0,.07)!important}
+  #root .header .header-inner{display:flex!important;grid-template-columns:none!important;grid-template-areas:none!important;grid-template-rows:none!important;align-items:center!important;flex-wrap:nowrap!important;gap:10px!important;height:62px!important;min-height:62px!important;padding:0 12px!important;position:relative!important}
+  #root .header .mobile-menu{display:grid!important;position:static!important;grid-area:auto!important;flex:0 0 38px!important;width:38px!important;height:38px!important;place-items:center!important;border:1px solid rgba(227,27,35,.30)!important;border-radius:12px!important;background:#fff!important;color:#e31b23!important;transition:background .15s,transform .15s}
+  #root .header .mobile-menu:active{transform:scale(.94);background:#fff1f1!important}
+  #root .header .logo-btn{position:static!important;grid-area:auto!important;transform:none!important;margin:0!important;padding:0!important;flex:0 1 auto!important;min-width:0!important;max-width:none!important}
+  #root .header .logo{width:clamp(104px,34vw,134px)!important;height:36px!important;flex-shrink:0!important}
+  #root .header .logo img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:left center!important}
+  #root .header .header-actions{position:static!important;grid-area:auto!important;margin-left:auto!important;display:flex!important;align-items:center!important;gap:6px!important;flex:0 0 auto!important;min-width:0!important;height:auto!important}
+  #root .header .header-actions .icon-btn,
+  #root .header .header-actions .account-trigger,
+  #root .header .header-actions .avatar-btn{width:38px!important;height:38px!important;min-width:38px!important;flex:0 0 38px!important}
+  #root .header .header-actions .signup-btn{height:36px!important;padding:0 12px!important;font-size:12px!important;font-weight:700!important;border-radius:10px!important;white-space:nowrap!important}
+
+  /* ---------- Menu: closed until the hamburger is tapped ---------- */
+  #root .header .header-inner > .nav{display:none!important;position:absolute!important;grid-area:auto!important;inset:auto!important;top:62px!important;left:0!important;right:0!important;width:100%!important;height:auto!important;min-height:0!important;max-height:calc(100vh - 70px)!important;overflow-x:hidden!important;overflow-y:auto!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:2px!important;margin:0!important;padding:10px 14px 16px!important;background:#fff!important;border:0!important;border-top:1px solid #f4e3e4!important;border-radius:0 0 22px 22px!important;box-shadow:0 18px 34px rgba(0,0,0,.18)!important;white-space:normal!important;z-index:1001!important}
+  #root .header .header-inner > .nav.open{display:flex!important;animation:ihgMenuDrop .22s ease-out}
+  #root .header .header-inner > .nav > button{position:static!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;flex:0 0 auto!important;width:100%!important;height:auto!important;min-height:48px!important;padding:12px 14px!important;margin:0!important;border:0!important;border-radius:12px!important;background:transparent!important;color:#242424!important;font-size:15px!important;font-weight:700!important;text-align:left!important}
+  #root .header .header-inner > .nav > button.active{color:#e31b23!important;background:#fff1f1!important}
+  #root .header .header-inner > .nav > button::after,
+  #root .header .header-inner > .nav > button:after{display:none!important}
+  #root .header .header-inner > .nav .mobile-category-links{display:flex!important;position:static!important;inset:auto!important;width:100%!important;max-height:none!important;flex-direction:column!important;align-items:stretch!important;gap:2px!important;margin:8px 0 0!important;padding:12px 0 0!important;background:transparent!important;border:0!important;border-top:1px solid #eee!important;box-shadow:none!important}
+  #root .header .header-inner > .nav .mobile-category-title{display:block!important;padding:2px 14px 8px!important;color:#e31b23!important;font-size:11px!important;font-weight:800!important;letter-spacing:1.5px!important}
+  #root .header .header-inner > .nav .mobile-category-links button{display:flex!important;align-items:center!important;justify-content:flex-start!important;width:100%!important;height:auto!important;min-height:44px!important;padding:10px 14px!important;border:0!important;border-radius:12px!important;background:#fafafa!important;color:#292929!important;font-size:14px!important;font-weight:600!important;text-align:left!important}
+  #root .header .header-inner > .nav .mobile-category-links button:active{background:#fff1f1!important;color:#e31b23!important}
+
+  /* ---------- Touch comfort ---------- */
+  html,body{overflow-x:hidden}
+  body{-webkit-tap-highlight-color:transparent}
+  input,select,textarea{font-size:16px!important}
+}
+@keyframes ihgMenuDrop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+@media (max-width: 760px){
+
+  /* ---------- Shop: tighter top spacing + 2-column compact cards ---------- */
+  #root .shop-page{padding-top:18px!important}
+  #root .shop-page .shop-top{margin:0 0 4px!important;padding:0!important}
+  #root .shop-page .shop-top h1{font-size:34px!important;line-height:1.1!important;margin:4px 0 0!important}
+  #root .shop-page .results-row{margin:8px 0 12px!important}
+  #root .shop-page .product-grid.three,
+  #root .shop-page .product-grid.five{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  #root .shop-page .product-card{padding:8px!important;border-radius:16px!important;display:flex!important;flex-direction:column!important;box-shadow:0 4px 16px rgba(0,0,0,.07)!important}
+  #root .shop-page .product-card:active{transform:scale(.985)}
+  #root .shop-page .product-card .product-img{height:128px!important;border-radius:12px!important;padding:0!important}
+  #root .shop-page .product-card .product-img img{width:100%!important;height:100%!important;object-fit:contain!important}
+  #root .shop-page .product-card .product-info{padding:8px 4px 2px!important;display:flex!important;flex-direction:column!important;flex:1!important}
+  #root .shop-page .product-card .product-info h3{font-size:14px!important;line-height:1.25!important;margin:0 0 3px!important}
+  #root .shop-page .product-card .product-info p{font-size:11px!important;line-height:1.35!important;margin:0 0 6px!important;max-height:30px!important;overflow:hidden!important}
+  #root .shop-page .product-card .weight-chip{font-size:9px!important;padding:3px 7px!important;margin:0 0 6px!important}
+  #root .shop-page .product-card .price-row{margin-top:auto!important;flex-wrap:wrap!important;gap:2px 6px!important;align-items:baseline!important}
+  #root .shop-page .product-card .price-row strong{font-size:15px!important}
+  #root .shop-page .product-card .price-row small{font-size:9px!important}
+  #root .shop-page .product-card .dark-btn,
+  #root .shop-page .product-card .outline-btn{width:100%!important;min-height:40px!important;padding:9px 6px!important;font-size:12px!important;border-radius:10px!important;margin-top:8px!important}
+
+  /* ---------- Product page: 3 equal duration buttons ---------- */
+  #root .duration-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;flex-wrap:nowrap!important}
+  #root .duration-row > *{min-width:0!important;min-height:46px!important;padding:11px 4px!important;font-size:13px!important;border-radius:12px!important;text-align:center!important}
+  #root .detail-page .detail-actions .dark-btn,
+  #root .detail-page .detail-actions .outline-btn,
+  #root .detail-page .detail-rent-actions button{min-height:50px!important;border-radius:12px!important;font-size:15px!important;font-weight:700!important}
+
+  /* ---------- Cart drawer: readable text, comfortable buttons ---------- */
+  #root .cart-drawer{width:100%!important;max-width:100%!important;padding:18px 16px calc(16px + env(safe-area-inset-bottom))!important}
+  #root .cart-drawer .cart-item{gap:12px!important}
+  #root .cart-drawer .cart-item-copy small,
+  #root .cart-drawer .cart-item-copy p{font-size:12px!important}
+  #root .cart-drawer .cart-summary .dark-btn,
+  #root .cart-drawer .cart-summary .outline-btn{min-height:50px!important;font-size:15px!important;border-radius:12px!important}
+
+  /* ---------- Checkout, login and other popups: bottom sheets ---------- */
+  #root .modal-backdrop{align-items:flex-end!important;padding:0!important}
+  #root .checkout-card,
+  #root .auth-card,
+  #root .order-success-card,
+  #root .rental-details-modal{width:100%!important;max-width:100%!important;max-height:92vh!important;overflow-y:auto!important;border-radius:24px 24px 0 0!important;margin:0!important;padding-bottom:calc(20px + env(safe-area-inset-bottom))!important;animation:ihgSheetUp .28s ease-out}
+  #root .checkout-card .dark-btn,
+  #root .checkout-card .outline-btn,
+  #root .auth-card .dark-btn,
+  #root .auth-card .outline-btn{min-height:50px!important;font-size:15px!important;border-radius:12px!important}
+  #root .order-success-actions{display:flex!important;flex-direction:column!important;gap:10px!important}
+  #root .order-success-actions button{width:100%!important;min-height:50px!important;font-size:15px!important;border-radius:12px!important}
+  #root .order-success-wa{font-size:14px!important;line-height:1.65!important}
+
+  /* ---------- My Rentals ---------- */
+  #root .rental-card{border-radius:16px!important}
+  #root .rental-card-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+  #root .rental-card-actions button{flex:1 1 140px!important;min-height:44px!important}
+
+  /* ---------- WhatsApp button never covers the footer text ---------- */
+  #root .site-footer{padding-bottom:84px!important}
+}
+@keyframes ihgSheetUp{from{opacity:0;transform:translateY(42px)}to{opacity:1;transform:none}}
+
+@media (max-width: 760px){
+  #root .checkout-card .checkout-bottom{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important}
+  #root .checkout-card .checkout-bottom .outline-btn{width:100%!important;min-height:46px!important;font-size:14px!important;border-radius:12px!important}
+  #root .checkout-card .checkout-bottom-left{width:100%!important}
+}
+
+/* =====================================================================
+   MOBILE POLISH v2 (final layer) - InHouseGym
+   Everything below only affects screens <= 760px. Placed LAST and uses
+   the #root prefix so it wins over the older stacked mobile blocks.
+   ===================================================================== */
+@media (max-width: 760px){
+
+  /* ---------- Header: hamburger | logo | cart + account ---------- */
+  #root .header{height:62px!important;min-height:62px!important;background:rgba(255,255,255,.97)!important;-webkit-backdrop-filter:blur(10px)!important;backdrop-filter:blur(10px)!important;border-bottom:1px solid rgba(227,27,35,.10)!important;box-shadow:0 2px 14px rgba(0,0,0,.07)!important}
+  #root .header .header-inner{display:flex!important;grid-template-columns:none!important;grid-template-areas:none!important;grid-template-rows:none!important;align-items:center!important;flex-wrap:nowrap!important;gap:10px!important;height:62px!important;min-height:62px!important;padding:0 12px!important;position:relative!important}
+  #root .header .mobile-menu{display:grid!important;position:static!important;grid-area:auto!important;flex:0 0 38px!important;width:38px!important;height:38px!important;place-items:center!important;border:1px solid rgba(227,27,35,.30)!important;border-radius:12px!important;background:#fff!important;color:#e31b23!important;transition:background .15s,transform .15s}
+  #root .header .mobile-menu:active{transform:scale(.94);background:#fff1f1!important}
+  #root .header .logo-btn{position:static!important;grid-area:auto!important;transform:none!important;margin:0!important;padding:0!important;flex:0 1 auto!important;min-width:0!important;max-width:none!important}
+  #root .header .logo{width:clamp(104px,34vw,134px)!important;height:36px!important;flex-shrink:0!important}
+  #root .header .logo img{width:100%!important;height:100%!important;object-fit:contain!important;object-position:left center!important}
+  #root .header .header-actions{position:static!important;grid-area:auto!important;margin-left:auto!important;display:flex!important;align-items:center!important;gap:6px!important;flex:0 0 auto!important;min-width:0!important;height:auto!important}
+  #root .header .header-actions .icon-btn,
+  #root .header .header-actions .account-trigger,
+  #root .header .header-actions .avatar-btn{width:38px!important;height:38px!important;min-width:38px!important;flex:0 0 38px!important}
+  #root .header .header-actions .signup-btn{height:36px!important;padding:0 12px!important;font-size:12px!important;font-weight:700!important;border-radius:10px!important;white-space:nowrap!important}
+
+  /* ---------- Menu: closed until the hamburger is tapped ---------- */
+  #root .header .header-inner > .nav{display:none!important;position:absolute!important;grid-area:auto!important;inset:auto!important;top:62px!important;left:0!important;right:0!important;width:100%!important;height:auto!important;min-height:0!important;max-height:calc(100vh - 70px)!important;overflow-x:hidden!important;overflow-y:auto!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:2px!important;margin:0!important;padding:10px 14px 16px!important;background:#fff!important;border:0!important;border-top:1px solid #f4e3e4!important;border-radius:0 0 22px 22px!important;box-shadow:0 18px 34px rgba(0,0,0,.18)!important;white-space:normal!important;z-index:1001!important}
+  #root .header .header-inner > .nav.open{display:flex!important;animation:ihgMenuDrop .22s ease-out}
+  #root .header .header-inner > .nav > button{position:static!important;display:flex!important;align-items:center!important;justify-content:flex-start!important;flex:0 0 auto!important;width:100%!important;height:auto!important;min-height:48px!important;padding:12px 14px!important;margin:0!important;border:0!important;border-radius:12px!important;background:transparent!important;color:#242424!important;font-size:15px!important;font-weight:700!important;text-align:left!important}
+  #root .header .header-inner > .nav > button.active{color:#e31b23!important;background:#fff1f1!important}
+  #root .header .header-inner > .nav > button::after,
+  #root .header .header-inner > .nav > button:after{display:none!important}
+  #root .header .header-inner > .nav .mobile-category-links{display:flex!important;position:static!important;inset:auto!important;width:100%!important;max-height:none!important;flex-direction:column!important;align-items:stretch!important;gap:2px!important;margin:8px 0 0!important;padding:12px 0 0!important;background:transparent!important;border:0!important;border-top:1px solid #eee!important;box-shadow:none!important}
+  #root .header .header-inner > .nav .mobile-category-title{display:block!important;padding:2px 14px 8px!important;color:#e31b23!important;font-size:11px!important;font-weight:800!important;letter-spacing:1.5px!important}
+  #root .header .header-inner > .nav .mobile-category-links button{display:flex!important;align-items:center!important;justify-content:flex-start!important;width:100%!important;height:auto!important;min-height:44px!important;padding:10px 14px!important;border:0!important;border-radius:12px!important;background:#fafafa!important;color:#292929!important;font-size:14px!important;font-weight:600!important;text-align:left!important}
+  #root .header .header-inner > .nav .mobile-category-links button:active{background:#fff1f1!important;color:#e31b23!important}
+
+  /* ---------- Touch comfort ---------- */
+  html,body{overflow-x:hidden}
+  body{-webkit-tap-highlight-color:transparent}
+  input,select,textarea{font-size:16px!important}
+}
+@keyframes ihgMenuDrop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+
+@media (max-width: 760px){
+
+  /* ---------- Shop: tighter top spacing + 2-column compact cards ---------- */
+  #root .shop-page{padding-top:18px!important}
+  #root .shop-page .shop-top{margin:0 0 4px!important;padding:0!important}
+  #root .shop-page .shop-top h1{font-size:34px!important;line-height:1.1!important;margin:4px 0 0!important}
+  #root .shop-page .results-row{margin:8px 0 12px!important}
+  #root .shop-page .product-grid.three,
+  #root .shop-page .product-grid.five{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  #root .shop-page .product-card{padding:8px!important;border-radius:16px!important;display:flex!important;flex-direction:column!important;box-shadow:0 4px 16px rgba(0,0,0,.07)!important}
+  #root .shop-page .product-card:active{transform:scale(.985)}
+  #root .shop-page .product-card .product-img{height:128px!important;border-radius:12px!important;padding:0!important}
+  #root .shop-page .product-card .product-img img{width:100%!important;height:100%!important;object-fit:contain!important}
+  #root .shop-page .product-card .product-info{padding:8px 4px 2px!important;display:flex!important;flex-direction:column!important;flex:1!important}
+  #root .shop-page .product-card .product-info h3{font-size:14px!important;line-height:1.25!important;margin:0 0 3px!important}
+  #root .shop-page .product-card .product-info p{font-size:11px!important;line-height:1.35!important;margin:0 0 6px!important;max-height:30px!important;overflow:hidden!important}
+  #root .shop-page .product-card .weight-chip{font-size:9px!important;padding:3px 7px!important;margin:0 0 6px!important}
+  #root .shop-page .product-card .price-row{margin-top:auto!important;flex-wrap:wrap!important;gap:2px 6px!important;align-items:baseline!important}
+  #root .shop-page .product-card .price-row strong{font-size:15px!important}
+  #root .shop-page .product-card .price-row small{font-size:9px!important}
+  #root .shop-page .product-card .dark-btn,
+  #root .shop-page .product-card .outline-btn{width:100%!important;min-height:40px!important;padding:9px 6px!important;font-size:12px!important;border-radius:10px!important;margin-top:8px!important}
+
+  /* ---------- Product page: 3 equal duration buttons ---------- */
+  #root .duration-row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important;flex-wrap:nowrap!important}
+  #root .duration-row > *{min-width:0!important;min-height:46px!important;padding:11px 4px!important;font-size:13px!important;border-radius:12px!important;text-align:center!important}
+  #root .detail-page .detail-actions .dark-btn,
+  #root .detail-page .detail-actions .outline-btn,
+  #root .detail-page .detail-rent-actions button{min-height:50px!important;border-radius:12px!important;font-size:15px!important;font-weight:700!important}
+
+  /* ---------- Cart drawer: readable text, comfortable buttons ---------- */
+  #root .cart-drawer{width:100%!important;max-width:100%!important;padding:18px 16px calc(16px + env(safe-area-inset-bottom))!important}
+  #root .cart-drawer .cart-item{gap:12px!important}
+  #root .cart-drawer .cart-item-copy small,
+  #root .cart-drawer .cart-item-copy p{font-size:12px!important}
+  #root .cart-drawer .cart-summary .dark-btn,
+  #root .cart-drawer .cart-summary .outline-btn{min-height:50px!important;font-size:15px!important;border-radius:12px!important}
+
+  /* ---------- Checkout, login and other popups: bottom sheets ---------- */
+  #root .modal-backdrop{align-items:flex-end!important;padding:0!important}
+  #root .checkout-card,
+  #root .auth-card,
+  #root .order-success-card,
+  #root .rental-details-modal{width:100%!important;max-width:100%!important;max-height:92vh!important;overflow-y:auto!important;border-radius:24px 24px 0 0!important;margin:0!important;padding-bottom:calc(20px + env(safe-area-inset-bottom))!important;animation:ihgSheetUp .28s ease-out}
+  #root .checkout-card .dark-btn,
+  #root .checkout-card .outline-btn,
+  #root .auth-card .dark-btn,
+  #root .auth-card .outline-btn{min-height:50px!important;font-size:15px!important;border-radius:12px!important}
+  #root .order-success-actions{display:flex!important;flex-direction:column!important;gap:10px!important}
+  #root .order-success-actions button{width:100%!important;min-height:50px!important;font-size:15px!important;border-radius:12px!important}
+  #root .order-success-wa{font-size:14px!important;line-height:1.65!important}
+
+  /* ---------- My Rentals ---------- */
+  #root .rental-card{border-radius:16px!important}
+  #root .rental-card-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+  #root .rental-card-actions button{flex:1 1 140px!important;min-height:44px!important}
+
+  /* ---------- WhatsApp button never covers the footer text ---------- */
+  #root .site-footer{padding-bottom:84px!important}
+}
+@keyframes ihgSheetUp{from{opacity:0;transform:translateY(42px)}to{opacity:1;transform:none}}
+
+@media (max-width: 760px){
+  #root .checkout-card .checkout-bottom{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important}
+  #root .checkout-card .checkout-bottom .outline-btn{width:100%!important;min-height:46px!important;font-size:14px!important;border-radius:12px!important}
+  #root .checkout-card .checkout-bottom-left{width:100%!important}
 }

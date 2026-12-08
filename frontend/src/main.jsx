@@ -505,14 +505,15 @@ function sendCancelEmail(rental) {
     event_type: "Rental Cancellation",
     email_title: "Order Cancellation",
     email_message: "The following rental order has been cancelled by the customer.",
-    action_required: ""
+    action_required: "Customer cancelled this rental. Please update the order in the Admin Dashboard.",
+    customer_email: rental.customer_email || "Not Available"
   };
 
   emailjs.send(
-    OTP_SERVICE_ID,
-    ORDER_TEMPLATE_ID,
+    ADMIN_SERVICE_ID,
+    ADMIN_CANCEL_TEMPLATE_ID,
     cancellationParams,
-    OTP_PUBLIC_KEY
+    ADMIN_PUBLIC_KEY
   )
   .then(() => {
     console.log("Cancellation email sent");
@@ -521,8 +522,8 @@ function sendCancelEmail(rental) {
     // Keep the existing working admin template as a safety fallback.
     console.error("Cancellation template failed:", err);
     return emailjs.send(
-      OTP_SERVICE_ID,
-      ORDER_TEMPLATE_ID,
+      ADMIN_SERVICE_ID,
+      ADMIN_ORDER_TEMPLATE_ID,
       {
         name: "InHouseGym",
         customer_name: `[CANCELLED] ${rental.customer_name || "Customer"}`,
@@ -533,9 +534,10 @@ function sendCancelEmail(rental) {
         address: `Order #${orderNo} - Customer cancelled the rental`,
         email_title: "Order Cancellation",
         email_message: "The following rental order has been cancelled by the customer.",
-        action_required: ""
+        action_required: "Customer cancelled this rental. Please update the order in the Admin Dashboard.",
+        customer_email: rental.customer_email || "Not Available"
       },
-      OTP_PUBLIC_KEY
+      ADMIN_PUBLIC_KEY
     );
   })
   .then(() => {
@@ -547,24 +549,140 @@ function sendCancelEmail(rental) {
 }
 
 
-function sendAdminEmail(order) {
+// Customer confirmation email uses the NEW EmailJS account (service + template + key must all be from that same account)
+// ---- Customer confirmation email: EmailJS account "anil kumar" (service + template + key must be from that account)
+const CUSTOMER_SERVICE_ID = "service_on27p6l";
+const CUSTOMER_PUBLIC_KEY = "0IGE7qSmZxWOutkzm"; // Account > General > Public Key
+const CUSTOMER_TEMPLATE_ID = "template_b05i101";
+// Customer email used ONLY when a new account was created with the order (it contains the login card).
+// Paste the Template ID of the "Order Confirmation - New Account" template here.
+const CUSTOMER_NEW_ACCOUNT_TEMPLATE_ID = "template_REPLACE_ME";
+
+// ---- Admin emails (new order + cancelled order): EmailJS account "Inhouse" (service_fvly2p3)
+const ADMIN_SERVICE_ID = "service_fvly2p3";
+const ADMIN_PUBLIC_KEY = "ZLZ3GMWzO9i-v8rZW"; // Account > General > Public Key
+const ADMIN_ORDER_TEMPLATE_ID = "template_hj7y7qu";   // new order alert -> admin
+const ADMIN_CANCEL_TEMPLATE_ID = "template_1l8aze4";  // cancelled order alert -> admin
+
+async function sendOrderEmails(o) {
+  if (/PASTE/i.test(ADMIN_PUBLIC_KEY) || /PASTE/i.test(CUSTOMER_PUBLIC_KEY)) {
+    console.error("EmailJS: paste the real Public Keys into ADMIN_PUBLIC_KEY and CUSTOMER_PUBLIC_KEY in main.jsx (EmailJS > Account > General).");
+  }
+  // o = { order, customer_name, customer_email, phone, product, duration, amount, address, ... }
+
+  // 1) Admin receives full order details (does not block the customer email)
   emailjs.send(
-    OTP_SERVICE_ID,
-    ORDER_TEMPLATE_ID,
+    ADMIN_SERVICE_ID,
+    ADMIN_ORDER_TEMPLATE_ID,
     {
       name: "InHouseGym",
-      customer_name: order.customer_name,
-      phone: order.phone,
-      product: order.product,
-      duration: order.duration,
-      amount: order.amount,
-      address: order.address
+      status: "NEW ORDER",
+      email_title: "New Rental Order",
+      email_message: "A new rental order has been placed.",
+      action_required: "Please check the Admin Dashboard to process this order.",
+      ...o
     },
-    OTP_PUBLIC_KEY
-
+    ADMIN_PUBLIC_KEY
   )
-  .then(() => console.log("Admin email sent"))
-  .catch(err => console.error("Email failed", err));
+    .then(() => console.log("Admin email sent"))
+    .catch(err => console.error("Admin email failed", err));
+
+  // 2) Customer receives order confirmation. Returns true only if EmailJS accepted it.
+  if (!o.customer_email) return false;
+  try {
+    const customerTemplateId = (o.login_new && !/REPLACE_ME/.test(CUSTOMER_NEW_ACCOUNT_TEMPLATE_ID)) ? CUSTOMER_NEW_ACCOUNT_TEMPLATE_ID : CUSTOMER_TEMPLATE_ID;
+    await emailjs.send(
+      CUSTOMER_SERVICE_ID,
+      customerTemplateId,
+      { to_email: o.customer_email, ...o },
+      CUSTOMER_PUBLIC_KEY
+    );
+    console.log("Customer email sent");
+    return true;
+  } catch (err) {
+    console.error("Customer email failed", err);
+    return false;
+  }
+}
+
+// ---- Delivery details email (customer fills the form on the "Order Confirmed" popup) -> admin
+// This is a SEPARATE email with its own EmailJS template. It never uses or changes the existing
+// order / cancellation templates. Create the template once in EmailJS (account "Inhouse") and
+// paste its Template ID below (it looks like "template_xxxxxxx").
+const ADMIN_DELIVERY_TEMPLATE_ID = "template_hrwcvn8";
+// The template must live in the SAME EmailJS account as the service and public key used to send it.
+// By default that is the admin account. If you created the template in a different EmailJS account,
+// put that account's Service ID and Public Key here instead.
+const DELIVERY_SERVICE_ID = "service_on27p6l";
+const DELIVERY_PUBLIC_KEY = "0IGE7qSmZxWOutkzm";
+
+async function sendDeliveryDetails(d) {
+  const params = {
+    name: "InHouseGym",
+    status: d.is_update ? "DELIVERY DETAILS UPDATED" : "DELIVERY DETAILS",
+    email_title: d.is_update ? "Delivery Details Updated" : "Delivery Details Received",
+    email_message: d.is_update
+      ? `Customer has UPDATED the delivery details for Order #${d.order}. Please use these latest details.`
+      : `Customer has shared delivery details for Order #${d.order}.`,
+    action_required: "Please call the customer and schedule the delivery as per the preferences below.",
+    order: d.order,
+    order_id: d.order,
+    customer_name: d.customer_name,
+    customer_email: d.customer_email,
+    phone: d.phone,
+    delivery_address: d.delivery_address,
+    landmark: d.landmark,
+    day_pref: d.day_pref,
+    time_slot: d.time_slot,
+    floor: d.floor,
+    lift: d.lift,
+    alt_phone: d.alt_phone,
+    customer_note: d.customer_note
+  };
+  if (/PASTE/i.test(ADMIN_DELIVERY_TEMPLATE_ID)) {
+    console.error("Delivery details email not sent: set ADMIN_DELIVERY_TEMPLATE_ID in main.jsx.");
+    return false;
+  }
+  try {
+    await emailjs.send(DELIVERY_SERVICE_ID, ADMIN_DELIVERY_TEMPLATE_ID, params, DELIVERY_PUBLIC_KEY);
+    return true;
+  } catch (err) {
+    console.error("Delivery details email failed:", err && err.status, err && err.text, err);
+    return false;
+  }
+}
+
+// Delivery details are remembered on this device (per order number), so the customer can
+// open My Rentals later and update them. Kept in a separate key so rental sync never overwrites it.
+function getDeliveryPrefs(orderNo) {
+  try { const m = JSON.parse(localStorage.getItem("fitrent_delivery") || "{}"); return m[String(orderNo)] || null; } catch (e) { return null; }
+}
+function saveDeliveryPrefs(orderNo, prefs) {
+  try {
+    const m = JSON.parse(localStorage.getItem("fitrent_delivery") || "{}");
+    m[String(orderNo)] = prefs;
+    localStorage.setItem("fitrent_delivery", JSON.stringify(m));
+  } catch (e) {}
+}
+// ---- Auto account for customers who order without signing up ----
+// Login ID = e-mail used at checkout | Password = first 4 letters of name + "@" + last 3 digits of phone (e.g. rahu@091)
+function makeAutoPassword(name, phone) {
+  const letters = String(name || "").replace(/[^a-zA-Z]/g, "").slice(0, 4).toLowerCase() || "user";
+  const digits = String(phone || "").replace(/\D/g, "").slice(-3) || "000";
+  return `${letters}@${digits}`;
+}
+async function createGuestAccount({ name, email, phone }) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail) return { status: "none" };
+  const users = getStorage("fitrent_users", []);
+  if (users.some(u => (u.email || "").toLowerCase() === cleanEmail)) return { status: "exists", email: cleanEmail };
+  const password = makeAutoPassword(name, phone);
+  const reg = await callApi("POST", `${API_URL}/api/auth/register`, { name: String(name || "").trim(), email: cleanEmail, password }, false);
+  if (reg && reg.status === 409) return { status: "exists", email: cleanEmail };
+  try {
+    localStorage.setItem("fitrent_users", JSON.stringify([...getStorage("fitrent_users", []), { id: Date.now(), name: String(name || "").trim(), email: cleanEmail, password, autoCreated: true }]));
+  } catch (e) {}
+  return { status: "created", email: cleanEmail, password, name: String(name || "").trim() };
 }
 
 function getStorage(key, fallback) {
@@ -769,6 +887,8 @@ function getProductDiscount(p, offer) {
     ? Number(offer.discount || 0)
     : 0;
 }
+
+const statusPill=(bg,fg)=>({display:"inline-block",padding:"3px 11px",borderRadius:"999px",fontSize:"12px",fontWeight:700,background:bg,color:fg,lineHeight:1.5});
 
 function ProductCard({p,onView,onAdd,offer,viewOnly}) {
   const open=()=>onView(p);
@@ -1068,7 +1188,7 @@ function Home({setPage,onView,onAdd,onCategory,products,offer,returnPolicy}) {
       <div className="home-v2-scroll"><span/>Scroll to explore</div>
     </section>
 
-    
+
     <section className="hero-strip">
       <div className="hero-strip-card">
   <span className="hero-strip-tag">WHY INHOUSEGYM</span>
@@ -1433,7 +1553,7 @@ function ProductDetail({p,onBack,onAdd,onRentNow,offer}) {
           {/* DELIVERY INFO PILLS */}
           <div className="delivery-pills">
             <span className="delivery-pill cod">💵 COD</span>
-            <span className="delivery-pill ncr">📍 Free Delivery in NCR Regions</span>
+            <span className="delivery-pill ncr">📍 Free Delivery in NCR </span>
             <span className="delivery-pill fast">🚚 Delivery Within 48 Hours</span>
 
           </div>
@@ -1910,16 +2030,380 @@ function Auth({mode,setMode,onClose,onLogin}) {
   </div></div>;
 }
 
-function OrderSuccess({orderNo,onRentals,onHome,syncFailed}) {
+// ---------- Delivery details: styles, icons, form, popup and "Add details" card ----------
+const DELIVERY_CSS = `
+.ddf-overlay{position:fixed;inset:0;z-index:100000;background:rgba(15,23,42,.62);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(3px);animation:ddfFade .18s ease}
+.ddf-modal{width:100%;max-width:580px;max-height:92vh;display:flex;flex-direction:column;background:#f6f7f9;border-radius:20px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35);animation:ddfPop .22s ease;font-family:inherit;text-align:left;color:#111}
+.ddf-head{position:relative;padding:22px 24px 20px;color:#fff;background:linear-gradient(135deg,#e31b23 0%,#a3121a 100%);flex:none}
+.ddf-head h2{margin:6px 0 0;font-size:21px;line-height:1.25;font-weight:800;color:#fff;font-family:inherit;letter-spacing:0}
+.ddf-head p{margin:6px 0 0;font-size:13px;line-height:1.5;color:rgba(255,255,255,.88)}
+.ddf-kicker{font-size:11px;letter-spacing:.14em;font-weight:700;opacity:.85}
+.ddf-pill{display:inline-block;margin-top:12px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
+.ddf-x{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:none;background:rgba(255,255,255,.18);color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+.ddf-x:hover{background:rgba(255,255,255,.32)}
+.ddf-scroll{overflow-y:auto;flex:1;padding:16px 16px 0}
+.ddf-card{background:#fff;border:1px solid #eceef2;border-radius:16px;padding:16px;margin-bottom:12px;box-shadow:0 1px 2px rgba(16,24,40,.04)}
+.ddf-ch{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+.ddf-ic{width:38px;height:38px;border-radius:11px;background:#fff1f1;color:#e31b23;display:flex;align-items:center;justify-content:center;flex:none}
+.ddf-ct{font-size:14px;font-weight:800;color:#111;line-height:1.2}
+.ddf-cs{font-size:12px;color:#6b7280;margin-top:3px;line-height:1.4}
+.ddf-lbl{display:block;font-size:12px;font-weight:700;color:#374151;margin:14px 0 6px}
+.ddf-in{width:100%;box-sizing:border-box;padding:12px 14px;border:1.5px solid #e5e7eb;border-radius:10px;font-size:14px;font-family:inherit;background:#fff;color:#111;transition:border-color .15s,box-shadow .15s}
+.ddf-in:focus{outline:none;border-color:#e31b23;box-shadow:0 0 0 3px rgba(227,27,35,.12)}
+.ddf-grid{display:grid;gap:8px}
+.ddf-opt{border:1.5px solid #e5e7eb;background:#fff;border-radius:12px;padding:11px 8px;cursor:pointer;font-family:inherit;text-align:center;color:#374151;transition:all .15s;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.25}
+.ddf-opt:hover{border-color:#e31b23}
+.ddf-opt.on{border-color:#e31b23;background:#fff5f5;color:#e31b23;box-shadow:0 0 0 3px rgba(227,27,35,.08)}
+.ddf-opt b{font-size:13px;font-weight:700}
+.ddf-opt span{font-size:11px;opacity:.75}
+.ddf-loc{width:100%;display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:12px;border:1.5px dashed #93c5fd;background:#eff6ff;color:#1d4ed8;cursor:pointer;font-family:inherit;text-align:left;transition:background .15s}
+.ddf-loc:hover{background:#dbeafe}
+.ddf-loc b{display:block;font-size:14px;font-weight:700}
+.ddf-loc span{display:block;font-size:12px;opacity:.8;margin-top:1px}
+.ddf-locok{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:12px;border:1.5px solid #86efac;background:#f0fdf4;color:#15803d}
+.ddf-locok b{display:block;font-size:14px}
+.ddf-locok span{display:block;font-size:12px;margin-top:1px;color:#166534}
+.ddf-locok a{color:#1d4ed8;font-weight:600}
+.ddf-link{background:none;border:none;color:#e31b23;font-weight:700;font-size:12px;cursor:pointer;padding:0;font-family:inherit}
+.ddf-err{margin:4px 0 12px;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;line-height:1.5}
+.ddf-hint{font-size:11.5px;color:#9ca3af;margin-top:8px;line-height:1.5;display:flex;gap:6px;align-items:flex-start}
+.ddf-foot{position:sticky;bottom:0;margin:0 -16px;padding:14px 16px 16px;background:linear-gradient(180deg,rgba(246,247,249,0),#f6f7f9 28%)}
+.ddf-primary{width:100%;padding:14px;border:none;border-radius:12px;background:#e31b23;color:#fff;font-weight:800;font-size:15px;cursor:pointer;font-family:inherit;box-shadow:0 8px 20px rgba(227,27,35,.28);display:flex;align-items:center;justify-content:center;gap:8px;transition:background .15s,transform .05s}
+.ddf-primary:hover{background:#c8151c}
+.ddf-primary:active{transform:translateY(1px)}
+.ddf-primary:disabled{opacity:.7;cursor:wait}
+.ddf-dark{background:#111;box-shadow:none}
+.ddf-dark:hover{background:#000}
+.ddf-done{text-align:center;padding:26px 18px 30px}
+.ddf-done h3{margin:14px 0 6px;font-size:19px;font-weight:800;color:#111;font-family:inherit}
+.ddf-done p{margin:0 auto 18px;max-width:380px;font-size:13.5px;line-height:1.6;color:#4b5563}
+.ddf-tick{width:64px;height:64px;border-radius:50%;background:#dcfce7;color:#16a34a;display:flex;align-items:center;justify-content:center;margin:0 auto}
+.ddf-spin{width:18px;height:18px;border:2.5px solid #bfdbfe;border-top-color:#2563eb;border-radius:50%;animation:ddfSpin .8s linear infinite;flex:none}
+.ddf-cta{margin:0 0 14px;padding:14px 16px;border-radius:14px;border:1px solid #fecaca;background:linear-gradient(135deg,#fff5f5 0%,#fff 70%);display:flex;align-items:center;gap:14px;text-align:left}
+.ddf-cta.ok{border-color:#bbf7d0;background:linear-gradient(135deg,#f0fdf4 0%,#fff 70%)}
+.ddf-cta-ic{width:44px;height:44px;border-radius:12px;background:#e31b23;color:#fff;display:flex;align-items:center;justify-content:center;flex:none}
+.ddf-cta.ok .ddf-cta-ic{background:#16a34a}
+.ddf-cta-t{font-size:14px;font-weight:800;color:#111;line-height:1.3}
+.ddf-cta-s{font-size:12px;color:#6b7280;margin-top:2px;line-height:1.45}
+.ddf-cta-b{flex:none;border:none;border-radius:10px;background:#e31b23;color:#fff;font-weight:700;font-size:13px;padding:10px 14px;cursor:pointer;font-family:inherit;white-space:nowrap}
+.ddf-cta-b:hover{background:#c8151c}
+.ddf-cta.ok .ddf-cta-b{background:#fff;color:#15803d;border:1.5px solid #86efac}
+@keyframes ddfFade{from{opacity:0}to{opacity:1}}
+@keyframes ddfPop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes ddfSpin{to{transform:rotate(360deg)}}
+@media (max-width:520px){
+  .ddf-overlay{padding:0;align-items:flex-end}
+  .ddf-modal{max-height:94vh;border-radius:20px 20px 0 0}
+  .ddf-head{padding:20px 18px 18px}
+  .ddf-cta{flex-wrap:wrap}
+  .ddf-cta-b{width:100%}
+}
+`;
+
+const DELIVERY_ICONS = {
+  pin:'<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0116 0z"/><circle cx="12" cy="10" r="3"/>',
+  locate:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
+  calendar:'<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  building:'<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/>',
+  chat:'<path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>',
+  clock:'<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  sunrise:'<path d="M17 18a5 5 0 00-10 0M12 2v7M4.22 10.22l1.42 1.42M1 18h2M21 18h2M18.36 11.64l1.42-1.42M23 22H1M8 6l4-4 4 4"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  sunset:'<path d="M17 18a5 5 0 00-10 0M12 9V2M4.22 10.22l1.42 1.42M1 18h2M21 18h2M18.36 11.64l1.42-1.42M23 22H1M16 5l-4 4-4-4"/>',
+  check:'<path d="M20 6L9 17l-5-5"/>',
+  truck:'<rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
+  lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
+  close:'<path d="M18 6L6 18M6 6l12 12"/>',
+  send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>'
+};
+function DIcon({name,size=18}) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{__html:DELIVERY_ICONS[name]||""}}/>;
+}
+
+const DELIVERY_DAYS=[
+  {v:"Weekdays (Mon-Fri)",t:"Weekdays",s:"Mon - Fri"},
+  {v:"Weekends (Sat-Sun)",t:"Weekends",s:"Sat - Sun"},
+  {v:"Any day",t:"Any day",s:"No preference"}
+];
+const DELIVERY_SLOTS=[
+  {v:"Anytime",t:"Anytime",s:"I am flexible",i:"clock"},
+  {v:"First Half (9 AM - 2 PM)",t:"First Half",s:"9 AM - 2 PM",i:"sunrise"},
+  {v:"Second Half (2 PM - 8 PM)",t:"Second Half",s:"2 PM - 8 PM",i:"sunset"}
+];
+
+function DCard({icon,title,sub,children}) {
+  return <section className="ddf-card">
+    <div className="ddf-ch"><div className="ddf-ic"><DIcon name={icon} size={19}/></div><div><div className="ddf-ct">{title}</div>{sub&&<div className="ddf-cs">{sub}</div>}</div></div>
+    {children}
+  </section>;
+}
+
+function DeliveryDetailsForm({orderNo,info,initial,onSaved,onDone}) {
+  const ini=initial||{};
+  const editing=!!initial;
+  const [loc,setLoc]=useState(ini.loc||null);
+  const [locState,setLocState]=useState(ini.loc?"ok":"idle"); // idle | loading | ok | error
+  const [locMsg,setLocMsg]=useState("");
+  const [landmark,setLandmark]=useState(ini.landmark||"");
+  const [dayPref,setDayPref]=useState(ini.dayPref||"Any day");
+  const [slot,setSlot]=useState(ini.slot||"Anytime");
+  const [floor,setFloor]=useState(ini.floor||"Ground floor");
+  const [lift,setLift]=useState(ini.lift&&ini.lift!=="Not applicable"?ini.lift:"Lift available");
+  const [altPhone,setAltPhone]=useState(ini.altPhone||"");
+  const [note,setNote]=useState(ini.note||"");
+  const [status,setStatus]=useState("idle"); // idle | sending | sent
+  const [sentCount,setSentCount]=useState(0);
+  const [err,setErr]=useState("");
+
+  const getLocation=()=>{
+    if(!navigator.geolocation){setLocState("error");setLocMsg("Your browser does not support location. Please type a landmark below.");return;}
+    setLocState("loading");setLocMsg("");
+    navigator.geolocation.getCurrentPosition(
+      pos=>{
+        const c=pos.coords;
+        setLoc({lat:c.latitude.toFixed(6),lng:c.longitude.toFixed(6),acc:Math.round(c.accuracy)});
+        setLocState("ok");
+      },
+      e=>{
+        setLocState("error");
+        setLocMsg(e&&e.code===1?"Location access is blocked. Please turn on Location on your device and allow it for this site in your browser, or type a landmark below.":"Could not get your location. Please try again, or type a landmark below.");
+      },
+      {enableHighAccuracy:true,timeout:15000,maximumAge:0}
+    );
+  };
+
+  const submit=async()=>{
+    setErr("");
+    if(altPhone&&!/^[6-9]\d{9}$/.test(altPhone)){setErr("Please enter a valid 10 digit alternate number, or leave it empty.");return;}
+    setStatus("sending");
+    const ok=await sendDeliveryDetails({
+      is_update:editing||sentCount>0,
+      order:orderNo||"",
+      customer_name:(info&&info.name)||"Customer",
+      customer_email:(info&&info.email)||"Not Available",
+      phone:(info&&info.phone)||"Not Available",
+      delivery_address:[info&&info.address,info&&info.city,info&&info.pin].filter(Boolean).join(", ")||"Not Available",
+      location_link:loc?`https://www.google.com/maps?q=${loc.lat},${loc.lng}`:"Not shared",
+      latitude:loc?loc.lat:"Not shared",
+      longitude:loc?loc.lng:"Not shared",
+      location_accuracy:loc?`about ${loc.acc} m`:"Not shared",
+      landmark:landmark.trim()||"Not provided",
+      day_pref:dayPref,
+      time_slot:slot,
+      floor:floor,
+      lift:floor==="Ground floor"?"Not applicable":lift,
+      alt_phone:altPhone||"Not provided",
+      customer_note:note.trim()||"No message"
+    });
+    if(ok){
+      const prefs={loc,landmark:landmark.trim(),dayPref,slot,floor,lift:floor==="Ground floor"?"Not applicable":lift,altPhone,note:note.trim(),savedAt:new Date().toISOString()};
+      saveDeliveryPrefs(orderNo,prefs);
+      setSentCount(c=>c+1);
+      setStatus("sent");
+      if(onSaved) onSaved(prefs);
+    }
+    else{setStatus("idle");setErr("Could not send right now. Please try again, or call us at +91 98714 82091.");}
+  };
+
+  if(status==="sent") return <div className="ddf-scroll"><div className="ddf-card ddf-done">
+    <div className="ddf-tick"><DIcon name="check" size={32}/></div>
+    <h3>{sentCount>1||editing?"Delivery details updated":"Delivery details sent"}</h3>
+    <p>Thank you! Our team has received your delivery preferences and will call you to confirm the delivery time.</p>
+    {onDone&&<button type="button" className="ddf-primary ddf-dark" onClick={onDone}>Done</button>}
+    <div style={{marginTop:"12px"}}><button type="button" className="ddf-link" onClick={()=>setStatus("idle")}>Edit and send again</button></div>
+  </div></div>;
+
+  return <>
+    <div className="ddf-scroll">
+      <DCard icon="pin" title="Delivery location" sub="Tap the button while you are at the delivery address.">
+        {locState==="ok"&&loc
+          ? <div className="ddf-locok">
+              <DIcon name="check" size={22}/>
+              <div style={{flex:1}}><b>Location captured</b><span>Accuracy about {loc.acc} m {"\u00B7"} <a href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`} target="_blank" rel="noopener noreferrer">View on map</a></span></div>
+              <button type="button" className="ddf-link" onClick={getLocation}>Refresh</button>
+            </div>
+          : <button type="button" className="ddf-loc" onClick={getLocation} disabled={locState==="loading"}>
+              {locState==="loading"?<div className="ddf-spin"/>:<DIcon name="locate" size={22}/>}
+              <div><b>{locState==="loading"?"Getting your location...":"Use my current location"}</b><span>{locState==="loading"?"Please allow location access if your browser asks":"We will pin your exact spot on the map"}</span></div>
+            </button>}
+        {locState==="error"&&<div className="ddf-err" style={{marginTop:"10px",marginBottom:0}}>{locMsg}</div>}
+        <label className="ddf-lbl">Landmark near your address</label>
+        <input className="ddf-in" value={landmark} onChange={e=>setLandmark(e.target.value)} maxLength={120} placeholder="e.g. Near City Mall, opposite Gate 2"/>
+        <div className="ddf-hint"><span style={{marginTop:"1px",flex:"none"}}><DIcon name="lock" size={12}/></span><span>Your location is used only to deliver your order.</span></div>
+      </DCard>
+
+      <DCard icon="calendar" title="Delivery schedule" sub="Tell us when someone will be home to receive it.">
+        <label className="ddf-lbl" style={{marginTop:0}}>Preferred days</label>
+        <div className="ddf-grid" style={{gridTemplateColumns:"repeat(3,1fr)"}}>
+          {DELIVERY_DAYS.map(o=><button type="button" key={o.v} className={"ddf-opt"+(dayPref===o.v?" on":"")} onClick={()=>setDayPref(o.v)}><b>{o.t}</b><span>{o.s}</span></button>)}
+        </div>
+        <label className="ddf-lbl">Preferred time slot</label>
+        <div className="ddf-grid" style={{gridTemplateColumns:"repeat(3,1fr)"}}>
+          {DELIVERY_SLOTS.map(o=><button type="button" key={o.v} className={"ddf-opt"+(slot===o.v?" on":"")} onClick={()=>setSlot(o.v)}><DIcon name={o.i} size={20}/><b>{o.t}</b><span>{o.s}</span></button>)}
+        </div>
+      </DCard>
+
+      <DCard icon="building" title="Property details" sub="Helps our team bring the equipment safely to your room.">
+        <label className="ddf-lbl" style={{marginTop:0}}>Which floor is the equipment going to?</label>
+        <select className="ddf-in" value={floor} onChange={e=>setFloor(e.target.value)}>
+          {["Ground floor","1st floor","2nd floor","3rd floor","4th floor or above"].map(f=><option key={f} value={f}>{f}</option>)}
+        </select>
+        {floor!=="Ground floor"&&<>
+          <label className="ddf-lbl">Is there a lift?</label>
+          <div className="ddf-grid" style={{gridTemplateColumns:"repeat(2,1fr)"}}>
+            {[{v:"Lift available",t:"Lift available",s:"Easy to carry up"},{v:"No lift (stairs only)",t:"No lift",s:"Stairs only"}].map(o=><button type="button" key={o.v} className={"ddf-opt"+(lift===o.v?" on":"")} onClick={()=>setLift(o.v)}><b>{o.t}</b><span>{o.s}</span></button>)}
+          </div>
+        </>}
+      </DCard>
+
+      <DCard icon="chat" title="Contact and notes" sub="Optional, but it makes the delivery smoother.">
+        <label className="ddf-lbl" style={{marginTop:0}}>Alternate contact number</label>
+        <input className="ddf-in" inputMode="numeric" value={altPhone} onChange={e=>setAltPhone(e.target.value.replace(/\D/g,"").slice(0,10))} placeholder="10 digit mobile number"/>
+        <label className="ddf-lbl">Anything else you want to tell us?</label>
+        <textarea className="ddf-in" style={{minHeight:"84px",resize:"vertical"}} value={note} onChange={e=>setNote(e.target.value)} maxLength={500} placeholder="e.g. Please call before arriving, narrow staircase, society gate pass needed..."/>
+        <div style={{fontSize:"11px",color:"#9ca3af",textAlign:"right",marginTop:"4px"}}>{note.length}/500</div>
+      </DCard>
+
+      <div className="ddf-foot">
+        {err&&<div className="ddf-err">{err}</div>}
+        <button type="button" className="ddf-primary" onClick={submit} disabled={status==="sending"}>
+          {status==="sending"?<><div className="ddf-spin" style={{borderColor:"rgba(255,255,255,.4)",borderTopColor:"#fff"}}/>Sending...</>:<><DIcon name="send" size={17}/>{editing||sentCount>0?"Update Delivery Details":"Send Delivery Details"}</>}
+        </button>
+      </div>
+    </div>
+  </>;
+}
+
+// Popup shell (rendered into document.body so it always sits above other popups)
+function DeliveryModalShell({orderNo,info,subtitle,onClose,onSaved}) {
+  const [initial]=useState(()=>getDeliveryPrefs(orderNo)); // read once, so the first send still says "sent"
+  useEffect(()=>{
+    const onKey=e=>{if(e.key==="Escape")onClose();};
+    document.addEventListener("keydown",onKey);
+    return ()=>document.removeEventListener("keydown",onKey);
+  },[]);
+  return createPortal(
+    <div className="ddf-overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
+      <style>{DELIVERY_CSS}</style>
+      <div className="ddf-modal" role="dialog" aria-modal="true" aria-label="Delivery details">
+        <div className="ddf-head">
+          <button type="button" className="ddf-x" onClick={onClose} aria-label="Close"><DIcon name="close" size={18}/></button>
+          <div className="ddf-kicker">DELIVERY DETAILS</div>
+          <h2>{initial?"Update your delivery details":"Where and when should we deliver?"}</h2>
+          <p>{subtitle?subtitle+". ":""}{initial?"Your last saved details are filled in. Change anything and send the latest version.":"Share your location and timing so our team can plan a smooth delivery."}</p>
+          {orderNo?<span className="ddf-pill">Order #{orderNo}</span>:null}
+        </div>
+        <DeliveryDetailsForm orderNo={orderNo} info={info} initial={initial} onSaved={onSaved} onDone={onClose}/>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+// Used on My Rentals
+function DeliveryDetailsModal({r,user,onClose,onSaved}) {
+  const info={
+    name:r.customerName||(user&&user.name)||"Customer",
+    email:r.contactEmail||r.customerEmail||(user&&user.email)||"",
+    phone:r.customerPhone||"",
+    address:r.customerAddress||"",
+    city:r.customerCity||"",
+    pin:r.customerPin||""
+  };
+  return <DeliveryModalShell orderNo={r.order} info={info} subtitle={r.name} onClose={onClose} onSaved={onSaved}/>;
+}
+
+// Small card on the "Order Confirmed" popup: one tap opens the form above
+function DeliveryCta({orderNo,info}) {
+  const [open,setOpen]=useState(false);
+  const [saved,setSaved]=useState(!!getDeliveryPrefs(orderNo));
+  const names=((info&&info.items)||[]).map(i=>i.name).filter(Boolean).join(", ");
+  return <>
+    <style>{DELIVERY_CSS}</style>
+    <div className={"ddf-cta"+(saved?" ok":"")}>
+      <div className="ddf-cta-ic"><DIcon name={saved?"check":"truck"} size={22}/></div>
+      <div style={{flex:1,minWidth:0}}>
+        <div className="ddf-cta-t">{saved?"Delivery details shared":"Help us deliver faster"}</div>
+        <div className="ddf-cta-s">{saved?"Our team has your details. You can edit them anytime.":"Share your location and preferred delivery time. It takes about a minute."}</div>
+      </div>
+      <button type="button" className="ddf-cta-b" onClick={()=>setOpen(true)}>{saved?"Edit details":"Add details"}</button>
+    </div>
+    {open&&<DeliveryModalShell orderNo={orderNo} info={info} subtitle={names} onClose={()=>setOpen(false)} onSaved={()=>setSaved(true)}/>}
+  </>;
+}
+
+function OrderSuccess({orderNo,info,onRentals,onHome,syncFailed}) {
   const colors=["#e31b23","#f59e0b","#16a34a","#2563eb","#ec4899","#7c3aed"];
-  return <div className="modal-backdrop"><div className="order-success-card">
+  const items=(info&&info.items)||[];
+  const firstName=((info&&info.name)||"").trim().split(/\s+/)[0];
+  const email=(info&&info.email)||"";
+  const isGmail=/@(gmail|googlemail)\.com$/i.test(email);
+  // Payment breakdown (falls back to calculating it if a value is missing)
+  const rentAmt=Number(info&&info.rent)||items.reduce((t,it)=>t+(Number(it.price)||0),0);
+  const discAmt=Number(info&&info.discount)||0;
+  const gstAmt=Number(info&&info.gst)>0?Number(info.gst):Math.round(Math.max(0,rentAmt-discAmt)*18/100);
+  const totalAmt=Number(info&&info.total)||(Math.max(0,rentAmt-discAmt)+gstAmt);
+  const row={display:"flex",justifyContent:"space-between",gap:"14px",padding:"10px 0",borderBottom:"1px solid #eef0f2",fontSize:"13px",textAlign:"left"};
+  const box={textAlign:"left",borderRadius:"12px",padding:"14px 16px",marginBottom:"14px"};
+  return <div className="modal-backdrop"><div className="order-success-card" style={{maxHeight:"92vh",overflowY:"auto"}}>
     <div className="confetti-wrap">{Array.from({length:18}).map((_,i)=><span key={i} className="confetti-piece" style={{left:`${(i*53)%100}%`,animationDelay:`${(i%9)*0.18}s`,background:colors[i%colors.length]}}/>)}</div>
     <div className="order-success-pop">{"\uD83C\uDF89"}</div>
     <h2>Order Confirmed!</h2>
-    {orderNo&&<p className="order-success-no">Order #{orderNo}</p>}
+    {orderNo&&<p className="order-success-no" style={{display:"inline-block",background:"#fff5f5",border:"1px dashed #e31b23",color:"#e31b23",fontWeight:700,padding:"6px 16px",borderRadius:"999px"}}>Order #{orderNo}</p>}
+    <p style={{margin:"12px 0 16px",fontSize:"14px",lineHeight:1.6,color:"#4b5563"}}>
+      {firstName?`Thank you for choosing InHouseGym, ${firstName}.`:"Thank you for choosing InHouseGym."} {syncFailed?"Your order has been received.":"Your order is confirmed."}
+    </p>
+
     {syncFailed
-    ? <p className="order-success-wa">Your order is saved on this device, but we could not reach our server — please WhatsApp us your Order #{orderNo} so we can confirm it.</p>
-    : <p className="order-success-wa">Your order has been placed successfully. We will collect the remaining details and documents from you on WhatsApp.</p>}
+      ? <div style={{...box,background:"#fffbeb",border:"1px solid #fde68a"}}>
+          <div style={{fontWeight:700,color:"#92400e",fontSize:"14px"}}>{"\uD83D\uDCCB"} Order received</div>
+          <div style={{fontSize:"13px",color:"#374151",lineHeight:1.6,marginTop:"4px"}}>Our team will contact you shortly to confirm your order and schedule your doorstep delivery.</div>
+        </div>
+      : <div style={{...box,background:"#eff6ff",border:"1px solid #bfdbfe"}}>
+          <div style={{fontWeight:700,color:"#1d4ed8",fontSize:"14px"}}>{"\u2709\uFE0F"} Confirmation email sent</div>
+          <div style={{fontSize:"13px",color:"#374151",lineHeight:1.6,marginTop:"4px"}}>
+            {email?<>We have sent your order confirmation to <b>{email}</b>. </>:"We have sent the confirmation email with your order details. "}
+            Please check your Inbox. If you do not see it, look in your Spam or Promotions folder.
+          </div>
+          {isGmail&&<a href="https://mail.google.com" target="_blank" rel="noopener noreferrer" style={{display:"inline-block",marginTop:"10px",background:"#2563eb",color:"#fff",textDecoration:"none",fontSize:"12px",fontWeight:700,padding:"8px 14px",borderRadius:"8px"}}>Open Gmail</a>}
+        </div>}
+
+    {items.length>0&&<div style={{textAlign:"left",background:"#fafafa",border:"1px solid #eee",borderRadius:"12px",padding:"6px 16px",marginBottom:"14px"}}>
+      <div style={{fontSize:"11px",letterSpacing:"1px",color:"#888",padding:"10px 0 2px",fontWeight:700}}>ORDER SUMMARY</div>
+      {items.map((it,i)=><div key={i} style={row}><span style={{color:"#111",fontWeight:600}}>{it.name} {"\u00D7"} {it.qty}</span><span style={{color:"#666",textAlign:"right"}}>{it.months} month{it.months===1?"":"s"}{Number(it.price)>0?` \u00B7 ${money(Number(it.price))}`:""}</span></div>)}
+      <div style={row}><span style={{color:"#666"}}>Payment</span><span style={{color:"#111"}}>Cash on Delivery</span></div>
+      {info&&info.address&&<div style={row}><span style={{color:"#666"}}>Delivery address</span><span style={{color:"#111",textAlign:"right",maxWidth:"60%"}}>{info.address}</span></div>}
+      <div style={row}><span style={{color:"#666"}}>Rent Amount</span><span style={{color:"#111"}}>{money(rentAmt)}</span></div>
+      {discAmt>0&&<div style={row}><span style={{color:"#666"}}>Coupon Discount{info&&info.coupon?` (${info.coupon})`:""}</span><span style={{color:"#16a34a",fontWeight:600}}>{"\u2212"} {money(discAmt)}</span></div>}
+      <div style={row}><span style={{color:"#666"}}>GST (18%)</span><span style={{color:"#111"}}>+ {money(gstAmt)}</span></div>
+      <div style={{...row,borderBottom:"none",alignItems:"baseline"}}><span style={{color:"#111",fontWeight:700}}>Total Amount (incl. GST)</span><span style={{color:"#16a34a",fontWeight:800,fontSize:"18px"}}>{money(totalAmt)}</span></div>
+    </div>}
+
+    {info&&info.account&&info.account.status==="created"&&<div style={{...box,background:"#fffbeb",border:"1px solid #fde68a"}}>
+      <div style={{fontWeight:700,color:"#92400e",fontSize:"14px"}}>{"\uD83D\uDD11"} Your login details</div>
+      <div style={{fontSize:"13px",color:"#374151",lineHeight:1.6,margin:"4px 0 10px"}}>We created an account for you. Use these details to login and track your rental under <b>My Rentals</b>.</div>
+      <div style={{...row,background:"#fff",border:"1px dashed #e2c870",borderRadius:"10px",padding:"8px 12px",marginBottom:"6px"}}><span style={{color:"#8a7430",fontWeight:600}}>Login ID</span><b style={{color:"#111",wordBreak:"break-all",textAlign:"right"}}>{info.account.email}</b></div>
+      <div style={{...row,background:"#fff",border:"1px dashed #e2c870",borderRadius:"10px",padding:"8px 12px",marginBottom:"6px"}}><span style={{color:"#8a7430",fontWeight:600}}>Password</span><b style={{color:"#111",textAlign:"right"}}>{info.account.password}</b></div>
+      <div style={{fontSize:"11.5px",color:"#8a7430"}}>Please note these down and keep them safe.</div>
+    </div>}
+    {info&&info.account&&info.account.status==="exists"&&<div style={{...box,background:"#fffbeb",border:"1px solid #fde68a"}}>
+      <div style={{fontWeight:700,color:"#92400e",fontSize:"14px"}}>{"\uD83D\uDD11"} You already have an account</div>
+      <div style={{fontSize:"13px",color:"#374151",lineHeight:1.6,marginTop:"4px"}}>This order is added to your account <b>{info.account.email}</b>. Please login with your existing password to track it under <b>My Rentals</b>.</div>
+    </div>}
+
+    <DeliveryCta orderNo={orderNo} info={info}/>
+
+    <div style={{...box,background:"#f0fdf4",border:"1px solid #bbf7d0"}}>
+      <div style={{fontWeight:700,color:"#15803d",fontSize:"14px",marginBottom:"6px"}}>What happens next</div>
+      <div style={{fontSize:"13px",color:"#374151",lineHeight:1.8}}>
+        1. Our team will contact you to schedule your doorstep delivery.<br/>
+        2. Your equipment is delivered within 48 hours.<br/>
+        3. Pay by cash when the equipment arrives.
+      </div>
+    </div>
+
+    <p style={{fontSize:"13px",color:"#6b7280",margin:"0 0 16px"}}>Need any help? Call us at <a href="tel:+919871482091" style={{color:"#e31b23",fontWeight:700,textDecoration:"none"}}>+91 98714 82091</a></p>
+
     <div className="order-success-actions">
       <button type="button" className="dark-btn" onClick={onRentals}>View My Rentals</button>
       <button type="button" className="outline-btn" onClick={onHome}>Continue Shopping</button>
@@ -1927,9 +2411,9 @@ function OrderSuccess({orderNo,onRentals,onHome,syncFailed}) {
   </div></div>;
 }
 
-function Checkout({items,onClose,onSuccess}) {
+function Checkout({items,onClose,onSuccess,user}) {
   const [step,setStep]=useState(1);
-  const [form,setForm]=useState({name:"",phone:"",address:"",city:"",pin:"",aadhaar:"",pan:"",aadhaarFile:null,panFile:null,aadhaarFileName:"",panFileName:""});
+  const [form,setForm]=useState({name:"",phone:"",email:user?.email||"",address:"",city:"",pin:"",aadhaar:"",pan:"",aadhaarFile:null,panFile:null,aadhaarFileName:"",panFileName:""});
   const total=items.reduce((s,i)=>s+Number(i.rentalPrice||i.price)*i.qty,0);
   // Offer % for the coupon input placeholder: how many % off is applied on the equipment.
   // rentalPrice is already discounted (it comes from the card/detail page); the base price
@@ -1953,6 +2437,9 @@ function Checkout({items,onClose,onSuccess}) {
       else{ setCoupon(null); setCouponMsg({ok:false,text:(d&&d.message)||"This coupon code is invalid or has expired."}); }
     }catch(e){ setCoupon(null); setCouponMsg({ok:false,text:"This coupon code is invalid or has expired."}); }
   };
+  const typedCode=couponInput.trim().toUpperCase();
+  const couponIsApplied=!!coupon&&coupon.code===typedCode;
+  const applyDisabled=!typedCode||couponIsApplied;
   const discountAmount=coupon?Math.min(coupon.discount,total):0;
   const afterDiscount=Math.max(0,total-discountAmount);
   const gstAmount=Math.round(afterDiscount*18/100);
@@ -1979,21 +2466,22 @@ function Checkout({items,onClose,onSuccess}) {
     <div className="checkout-head"><div><span className="section-kicker">Inhousegym checkout</span><h2>Shipping Details</h2>
 </div><button className="icon-btn" onClick={onClose}><Icon name="close"/></button></div>
 
-    
+
 
     <div className="form-grid">
   <label>Full Name *<input value={form.name} onChange={e=>set("name",e.target.value)} placeholder="Your full name" required/></label>
   <label>Phone Number *<input value={form.phone} onChange={e=>set("phone",e.target.value.replace(/\D/g,"").slice(0,10))} placeholder="10 digit mobile number" inputMode="tel" maxLength={10} required/></label>
+  <label className="wide">Email Address *<input type="email" value={form.email} onChange={e=>set("email",e.target.value.trim())} placeholder="you@gmail.com" autoComplete="email" required/></label>
   <label className="wide">House Address *<textarea value={form.address} onChange={e=>set("address",e.target.value)} placeholder="House no. / street / locality" required/></label>
-  
+
 </div>
-<p style={{fontSize:"12px",lineHeight:"1.6",color:"#687773",background:"#fdf6ec",border:"1px solid rgba(15,61,58,.12)",padding:"10px 12px",marginTop:"14px"}}><b>Note:</b> No documents are required right now. We will collect the required documents from you on WhatsApp after your order is placed.</p>
+<p style={{fontSize:"12px",lineHeight:"1.6",color:"#687773",background:"#fdf6ec",border:"1px solid rgba(15,61,58,.12)",padding:"10px 12px",marginTop:"14px"}}><b>Note:</b> No documents are required right now. We will collect the required documents from you on WhatsApp after your order is placed. Your order confirmation will be sent to your email.</p>
 
 
     <div className="checkout-coupon">
       <p className="checkout-coupon-title">Have a coupon code?</p>
       {couponMsg&&<p className={couponMsg.ok?"coupon-ok":"coupon-err"}>{couponMsg.text}{coupon&&<> <button type="button" className="coupon-remove" onClick={()=>{setCoupon(null);setCouponMsg(null);setCouponInput("");}}>Remove</button></>}</p>}
-      <div className="coupon-apply-row"><input value={couponInput} onChange={e=>setCouponInput(e.target.value.toUpperCase())} placeholder={offerPcts.length?`${offerPcts.join("% & ")}% offer applied`:"Enter coupon code"}/><button type="button" onClick={applyCoupon}>{coupon?"Applied \u2713":"Apply"}</button></div>
+      <div className="coupon-apply-row"><input value={couponInput} onChange={e=>setCouponInput(e.target.value.toUpperCase())} placeholder={offerPcts.length?`${offerPcts.join("% & ")}% offer applied`:"Enter coupon code"}/><button type="button" onClick={applyCoupon} disabled={applyDisabled} style={{background:couponIsApplied?"#16a34a":applyDisabled?"#d1d5db":"#e31b23",color:(applyDisabled&&!couponIsApplied)?"#6b7280":"#fff",cursor:applyDisabled?"not-allowed":"pointer",opacity:1,transition:"background .2s"}}>{couponIsApplied?"Applied \u2713":"Apply"}</button></div>
     </div>
 
     <div className="checkout-bottom">
@@ -2003,7 +2491,7 @@ function Checkout({items,onClose,onSuccess}) {
           {coupon&&<div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>Coupon Discount ({coupon.code})</span><span style={{color:"#16a34a",fontWeight:600}}>{money(discountAmount)}</span></div>}
           <div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>GST (18%)</span><span>+ {money(gstAmount)}</span></div>
           <div style={{display:"flex",justifyContent:"space-between",gap:"20px",alignItems:"baseline",borderTop:"1px solid #ddd",paddingTop:"6px"}}><span style={{color:"#222",fontWeight:"600"}}>Total Amount</span><strong style={{color:"#16a34a",fontSize:"17px"}}>{money(grandTotal)}</strong></div>
-          <div style={{marginTop:"4px",display:"inline-flex",alignItems:"center",gap:"6px",background:"#e7f6ec",color:"#15803d",border:"1px solid #bbf7d0",borderRadius:"999px",padding:"4px 10px",fontSize:"12px",fontWeight:"600",width:"fit-content"}}>🚚 Free delivery in NCR regions</div>
+          <div style={{marginTop:"4px",display:"inline-flex",alignItems:"center",gap:"6px",background:"#e7f6ec",color:"#15803d",border:"1px solid #bbf7d0",borderRadius:"999px",padding:"4px 10px",fontSize:"12px",fontWeight:"600",width:"fit-content"}}>🚚 Free delivery in NCR </div>
         </div>
 
         <button type="button" className="back-checkout-btn" onClick={onClose}>← Back</button>
@@ -2011,18 +2499,20 @@ function Checkout({items,onClose,onSuccess}) {
 
     </div>
       <button className="dark-btn" onClick={()=>{
-  if(!form.name.trim()||!form.phone||!form.address.trim()){alert("Please fill all the details.");return;}
+  if(!form.name.trim()||!form.phone||!form.address.trim()||!form.email.trim()){alert("Please fill all the details.");return;}
 
   if(!/^[6-9]\d{9}$/.test(form.phone)){alert("Please enter a valid 10 digit mobile number.");return;}
 
-  onSuccess({...form,rentTotal:total,gstAmount:gstAmount,totalAmount:grandTotal,couponCode:coupon?coupon.code:"",couponDiscount:discountAmount});
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())){alert("Please enter a valid email address.");return;}
+
+  onSuccess({...form,email:form.email.trim().toLowerCase(),rentTotal:total,gstAmount:gstAmount,totalAmount:grandTotal,couponCode:coupon?coupon.code:"",couponDiscount:discountAmount});
 }}>Confirm Order (Cash on Delivery) <Icon name="arrow" size={17}/></button>
 
     </div>
   </div></div>;
 }
 
-function RentalDetailsModal({r,onClose,onCancel}) {
+function RentalDetailsModal({r,onClose,onCancel,onDelivery}) {
   // Show the price WITH GST: checkout saves totalAmount/gstAmount on the order.
   // For old orders that do not have these, calculate it (18% GST on the rent).
   const itemRent=Math.round(Number(r.rentalPrice||r.price||0)*(r.qty||1));
@@ -2030,6 +2520,7 @@ function RentalDetailsModal({r,onClose,onCancel}) {
   const gstAmount=Number(r.gstAmount)>0?Number(r.gstAmount):Math.round(rentTotal*18/100);
   const totalWithGst=Number(r.totalAmount)>0?Number(r.totalAmount):rentTotal+gstAmount;
   const couponDiscount=Number(r.couponDiscount)||0;
+  const dp=getDeliveryPrefs(r.order);
   return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
     <div className="rental-details-modal">
       <button className="modal-close" onClick={onClose}><Icon name="close"/></button>
@@ -2044,6 +2535,16 @@ function RentalDetailsModal({r,onClose,onCancel}) {
         <div><span>Phone</span><b>{r.customerPhone||"—"}</b></div>
         <div className="wide"><span>Delivery Address</span><b>{r.customerAddress||"—"}, {r.customerCity||""} {r.customerPin||""}</b></div>
       </div>
+      {r.status!=='Cancelled' && onDelivery && <div style={{marginTop:"14px",padding:"12px 14px",background:"#fafafa",border:"1px solid #eee",borderRadius:"10px",fontSize:"13px",textAlign:"left"}}>
+        <b>{"\uD83D\uDCCD"} Delivery preferences</b>
+        {dp
+          ? <div style={{color:"#4b5563",lineHeight:1.7,marginTop:"4px"}}>
+              {dp.dayPref} {"\u00B7"} {dp.slot}<br/>
+              {dp.landmark?`Landmark: ${dp.landmark}`:"No landmark added"}{dp.loc?" \u00B7 Live location shared":""}
+            </div>
+          : <div style={{color:"#6b7280",lineHeight:1.6,marginTop:"4px"}}>Not shared yet. Tell us where and when you want the delivery.</div>}
+        <button type="button" className="outline-btn" style={{marginTop:"8px"}} onClick={()=>onDelivery(r)}>{dp?"Update Delivery Details":"Add Delivery Details"}</button>
+      </div>}
       {r.status!=='Cancelled' && <button className="cancel-rental-btn" onClick={()=>onCancel(r)}>Cancel Rental</button>}
     </div>
   </div>;
@@ -2052,6 +2553,8 @@ function RentalDetailsModal({r,onClose,onCancel}) {
 function Rentals({user,setPage,onLogout}) {
   const [rentals,setRentals]=useState(()=>getStorage("fitrent_rentals",[]));
   const [selectedRental,setSelectedRental]=useState(null);
+  const [deliveryRental,setDeliveryRental]=useState(null);
+  const [,setDeliveryTick]=useState(0);
 
   // Also fetch My Rentals from the backend, so rentals still show after logging in on another device.
   useEffect(()=>{
@@ -2084,11 +2587,12 @@ function Rentals({user,setPage,onLogout}) {
     if(backendId){
       fetch(`${API_URL}/api/rentals/${encodeURIComponent(backendId)}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "Cancelled", cancelledAt: new Date().toISOString(), cancelledBy: "Customer" }) }).catch(()=>{});
     }
-    
+
     localStorage.setItem("fitrent_admin_alert",JSON.stringify({type:"rental_cancelled",order:r.order||"—",name:r.name||"Equipment",time:Date.now()}));
     sendCancelEmail({
   customer_name: r.customerName || "Customer",
   phone: r.customerPhone || "Not Available",
+  customer_email: r.contactEmail || r.customerEmail || "Not Available",
   product: r.name,
   order: r.order || "N/A"
 });
@@ -2107,13 +2611,13 @@ function Rentals({user,setPage,onLogout}) {
       <div className="page-title rentals-page-title"><div><span className="section-kicker">ACCOUNT</span><h1>My Rentals</h1><p>Manage your equipment rentals and delivery details.</p></div><button className="green-btn compact" onClick={()=>setPage("shop")}>Rent Equipment <Icon name="arrow" size={16}/></button></div>
 
       {rentals.filter(r=>r.status!=="Cancelled").length===0 ? <div className="empty rentals-empty"><div>🏋️</div><h2>No rentals yet</h2><p>Your active and completed rentals will appear here.</p><button className="dark-btn" onClick={()=>setPage("shop")}>Browse Equipment</button></div> :
-      <div className="rental-list">{rentals.filter(r=>r.status!=="Cancelled").map((r,idx)=><div className="rental-card" key={r.id||idx}>
+      <div className="rental-list">{rentals.filter(r=>r.status!=="Cancelled").map((r,idx)=><div className="rental-card" key={`${r.id||"r"}-${r._id||""}-${r.name||""}-${idx}`}>
         <img src={r.image} alt={r.name}/>
         <div><span className={`status ${r.status==='Cancelled'?'cancelled':''}`}>{r.status||"Active"}</span><h3>{r.name}</h3><p>{money(Math.round(Number(r.rentalPrice||r.price||0)*(r.qty||1)*118/100))} · {r.duration||r.rentalMonths||3} month rental · Qty {r.qty||1} · Incl. GST</p><small>Order #{r.order||"—"}</small></div>
-        <div className="rental-card-actions"><button className="outline-btn" onClick={()=>setSelectedRental(r)}>View Details</button>{r.status!=='Cancelled'&&<button className="cancel-inline-btn" onClick={()=>cancelRental(r)}>Cancel Rental</button>}</div>
+        <div className="rental-card-actions"><button className="outline-btn" onClick={()=>setSelectedRental(r)}>View Details</button>{r.status!=='Cancelled'&&<button className="outline-btn" onClick={()=>setDeliveryRental(r)}>{getDeliveryPrefs(r.order)?"Update Delivery Details":"Add Delivery Details"}</button>}{r.status!=='Cancelled'&&<button className="cancel-inline-btn" onClick={()=>cancelRental(r)}>Cancel Rental</button>}</div>
       </div>)}</div>}
     </section>
-  </div>{selectedRental&&<RentalDetailsModal r={selectedRental} onClose={()=>setSelectedRental(null)} onCancel={cancelRental}/>}</main>;
+  </div>{selectedRental&&<RentalDetailsModal r={selectedRental} onClose={()=>setSelectedRental(null)} onCancel={cancelRental} onDelivery={x=>{setSelectedRental(null);setDeliveryRental(x);}}/>}{deliveryRental&&<DeliveryDetailsModal r={deliveryRental} user={user} onClose={()=>setDeliveryRental(null)} onSaved={()=>setDeliveryTick(t=>t+1)}/>}</main>;
 }
 
 function How() {
@@ -2744,33 +3248,16 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
     )}
   </div>
 </div><span>{p.category}</span><span>{money(p.price)} / month</span><span>{p.category==="Treadmills"?`${p.maxWeight} kg`:"—"}</span><span>★ {p.rating}</span><div className="admin4-actions">
-  <div className="equipment-status">
-
-  <label
-    className="equipment-switch"
-    title={p.enabled !== false ? "Disable for users" : "Enable for users"}
-  >
-    <input
-      type="checkbox"
-      checked={p.enabled !== false}
-      onChange={() => {
-        const updated = products.map(x =>
-          x.id === p.id
-            ? { ...x, enabled: x.enabled === false }
-            : x
-        );
-
-        onSaveProducts(updated);
-      }}
-    />
-    <span className="switch-slider"></span>
-  </label>
-
-  <span className={p.enabled !== false ? "status-enabled" : "status-disabled"}>
-    {p.enabled !== false ? "Enabled" : "Disabled"}
-  </span>
-
-</div>
+  <div style={{display:"flex",flexDirection:"column",gap:"8px",width:"252px",flex:"0 0 252px",boxSizing:"border-box",padding:"10px 12px",background:"#fafafa",border:"1px solid #eceef1",borderRadius:"12px",whiteSpace:"nowrap"}}>
+  <div style={{display:"flex",alignItems:"center",gap:"10px"}}>
+    <span style={{flex:"0 0 62px",fontSize:"10px",fontWeight:800,letterSpacing:".9px",color:"#9ca3af"}}>VISIBILITY</span>
+    <label className="equipment-switch" title={p.enabled !== false ? "Disable for users" : "Enable for users"}>
+      <input type="checkbox" checked={p.enabled !== false} onChange={() => { const updated = products.map(x => x.id === p.id ? { ...x, enabled: x.enabled === false } : x); onSaveProducts(updated); }} />
+      <span className="switch-slider"></span>
+    </label>
+    <span style={p.enabled !== false ? statusPill("#dcfce7","#166534") : statusPill("#f3f4f6","#6b7280")}>{p.enabled !== false ? "Enabled" : "Disabled"}</span>
+  </div>
+  </div>
   <span className="admin4-seq">
     <button type="button" title="Move Up" disabled={isFirstInCategory(p)} onClick={()=>moveProduct(p,-1)}>↑</button>
     <button type="button" title="Move Down" disabled={isLastInCategory(p)} onClick={()=>moveProduct(p,1)}>↓</button>
@@ -2852,7 +3339,7 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
 
       {section==="orders"&&<section className="admin4-card"><div className="admin4-card-head"><div><span className="admin4-label">RENTALS</span><h2>Orders & Rentals</h2></div>{cancelledRentals.length>0&&<span className="admin-cancel-count">{cancelledRentals.length} cancelled</span>}</div>{cancelledRentals.length>0&&<div className="admin-cancel-alert"><strong>Rental cancellation received</strong><span>{cancelledRentals.length} customer rental{cancelledRentals.length>1?"s have":" has"} been cancelled.</span>{latestAdminAlert?.order&&<small>Latest: Order #{latestAdminAlert.order}</small>}</div>}{rentals.length>0&&<div className="admin-bulk-bar"><label><input type="checkbox" checked={selectedRentals.length>0&&selectedRentals.length===rentals.length} onChange={()=>{setSelectedRentals(selectedRentals.length===rentals.length?[]:rentals.map(rentalKey));}}/> Select All</label><span>{selectedRentals.length} selected</span><button type="button" className="admin-delete-record" disabled={selectedRentals.length===0} onClick={deleteSelectedRentals}>Delete Selected ({selectedRentals.length})</button></div>}{rentals.length===0?
 <div className="admin4-empty"><b>No rental records yet</b><span>Customer orders will appear here after checkout.</span></div>:<div className="admin4-table admin-orders-table">{rentals.map((r,i)=><div className={`admin4-table-row admin-order-row ${r.status==='Cancelled'?'admin-cancelled-row':''}`} key={i}><input type="checkbox" className="admin-row-check" checked={selectedRentals.includes(rentalKey(r))} onChange={()=>toggleRental(r)} aria-label="Select order"/><div className="admin4-table-product">
-<img src={r.image} alt=""/><div><strong>{r.name}</strong><small>Order #{r.order||'—'}</small><small className="admin-order-date">{(()=>{const d=r.orderDate||(r.id&&!isNaN(Number(r.id))?Number(r.id):r.createdAt);return d?new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"—";})()}</small></div></div><div className="admin-customer-info"><strong>{r.customerName||"Customer"}</strong><small>{r.customerPhone||"Phone not available"}</small><small>{r.customerAddress||"Address not available"}</small><small>{r.customerCity||""} {r.customerPin||""}</small></div>
+<img src={r.image} alt=""/><div><strong>{r.name}</strong><small>Order #{r.order||'—'}</small><small className="admin-order-date">{(()=>{const d=r.orderDate||(r.id&&!isNaN(Number(r.id))?Number(r.id):r.createdAt);return d?new Date(d).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"—";})()}</small></div></div><div className="admin-customer-info"><strong>{r.customerName||"Customer"}</strong><small>{r.customerPhone||"Phone not available"}</small>{(()=>{const em=r.contactEmail||r.customerEmail;return em?<small><a href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(em)}&su=${encodeURIComponent(`Your InHouseGym order #${r.order||""}`)}&body=${encodeURIComponent(`Hi ${r.customerName||""},\n\n`)}`} target="_blank" rel="noopener noreferrer" title="Email this customer in Gmail" style={{color:"#e31b23",fontWeight:600}}>✉ {em}</a></small>:<small>Email not available</small>;})()}<small>{r.customerAddress||"Address not available"}</small><small>{r.customerCity||""} {r.customerPin||""}</small></div>
 <span>{r.duration} month</span><span className={r.status==='Cancelled'?"admin4-cancelled":"admin4-active"}>{r.status||"Active"}</span><span>{money(r.rentalPrice||r.price)}</span><button className="admin-delete-record" onClick={()=>removeRental(i)}>Delete</button></div>)}</div>}</section>}
 
       {section==="users"&&<section className="admin4-card"><div className="admin4-card-head"><div><span className="admin4-label">CUSTOMERS</span><h2>Registered Users</h2></div></div>{users.length===0?<div className="admin4-empty"><b>No registered users yet</b><span>Users will appear here when they create an account.</span></div>:<div className="admin4-user-list">{users.map((u,i)=><div className="admin4-user-row" key={i}><div className="admin4-avatar">{(u.name||'U')[0].toUpperCase()}</div><div><strong>{u.name||"Member"}</strong><small>{u.email}</small></div><div className="admin-user-docs">{u.customerAadhaarFile?<button type="button" className="admin-doc-btn" onClick={()=>openDocument(u.customerAadhaarFile)}
@@ -3005,9 +3492,9 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
         </div>
         <p style={{fontSize:"11px",color:"#777",marginTop:"12px"}}>Changes save automatically. If the backend does not have the new server.js yet, edits will show only on this device until the backend is updated.</p>
       </section>}
-      
+
     </section>
-    
+
   </main>;
 }
 function ForgotPassword({onClose,onBackToLogin}) {
@@ -3869,6 +4356,7 @@ useEffect(()=>{
   };
   const adminLogin=a=>{setAdmin(a);setAuth(null);setPage("admin");window.history.replaceState({},"","/admin")};
   const [orderDone,setOrderDone]=useState(null);
+  const [orderInfo,setOrderInfo]=useState(null);
   const [orderSyncFailed,setOrderSyncFailed]=useState(false);
   const finish=async(customerDetails={})=>{
     const previousRentals=getStorage("fitrent_rentals",[]);
@@ -3889,12 +4377,19 @@ useEffect(()=>{
     customerPanFile:customerDetails.panFile||"",
     customerPanFileName:customerDetails.panFileName||"",
     customerEmail:user?.email||"",
+    contactEmail:customerDetails.email||user?.email||"",
     rentTotal:customerDetails.rentTotal||0,
     gstAmount:customerDetails.gstAmount||0,
     totalAmount:customerDetails.totalAmount||0,
     couponCode:customerDetails.couponCode||"",
     couponDiscount:customerDetails.couponDiscount||0
   };
+  // Guest checkout: create the account automatically so the customer can login and track the rental
+  let guestAccount=null;
+  if(!user?.email && order.contactEmail){
+    try{ guestAccount=await createGuestAccount({name:order.customerName,email:order.contactEmail,phone:order.customerPhone}); }catch(e){}
+    if(guestAccount && (guestAccount.status==="created"||guestAccount.status==="exists")) order.customerEmail=guestAccount.email;
+  }
   const previous=getStorage("fitrent_rentals",[]);
   const newRentals=checkoutItems.map(item=>({...item,...order}));
   if(user?.email && (order.customerAadhaarFile || order.customerPanFile)){
@@ -3910,17 +4405,6 @@ useEffect(()=>{
     }:u);
     localStorage.setItem("fitrent_users",JSON.stringify(updatedUsers));
   }
-  newRentals.forEach(item => {
-  const months = item.duration || item.rentalMonths || 3;
-  sendAdminEmail({
-    customer_name: order.customerName,
-    phone: order.customerPhone,
-    product: item.name,
-    duration: `${months} Month${months === 1 ? "" : "s"}`,
-    amount: Math.round(Number(item.rentalPrice || item.price)*1.18),
-    address: `${order.customerAddress}, ${order.customerCity} - ${order.customerPin}`
-  });
-});
   if(order.couponCode){ fetch(`${API_URL}/api/coupons/redeem`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:order.couponCode})}).catch(()=>{}); }
   // Also save to the backend, so the admin sees this order on another device too.
   // The backend gives one sequential 5-digit number (10001, 10002, ...) — use that same number
@@ -3936,7 +4420,42 @@ useEffect(()=>{
     if(/^\d{5}$/.test(String(savedNo||""))) finalOrderNo=String(savedNo);
   }catch(e){}
   setOrderSyncFailed(!backendSaved);
+  if(guestAccount && guestAccount.status==="created"){ setUser({name:guestAccount.name,email:guestAccount.email}); }
   if(finalOrderNo!==order.order){ newRentals.forEach(r=>{r.order=finalOrderNo;}); order.order=finalOrderNo; }
+  // Send emails to customer + admin (uses the final order number)
+  let emailSent=false;
+  {
+    // ONE email per order (not per item), with the full payment breakdown
+    const monthsOf=i=>i.duration||i.rentalMonths||3;
+    const rentSum=newRentals.reduce((t,i)=>t+Number(i.rentalPrice||i.price)*(i.qty||1),0);
+    const rentAmt=Number(order.rentTotal)||rentSum;
+    const discAmt=Number(order.couponDiscount)||0;
+    const gstAmt=Number(order.gstAmount)||Math.round(Math.max(0,rentAmt-discAmt)*18/100);
+    const totalAmt=Number(order.totalAmount)||(Math.max(0,rentAmt-discAmt)+gstAmt);
+    const allSame=newRentals.every(i=>monthsOf(i)===monthsOf(newRentals[0]));
+    emailSent=await sendOrderEmails({
+      order:finalOrderNo,
+      customer_name:order.customerName,
+      customer_email:order.contactEmail,
+      login_new:guestAccount&&guestAccount.status==="created"?"yes":"",
+      login_title:guestAccount&&guestAccount.status==="created"?"Your login details":"",
+      login_id:guestAccount&&guestAccount.status==="created"?guestAccount.email:"",
+      login_password:guestAccount&&guestAccount.status==="created"?guestAccount.password:"",
+      login_note:guestAccount&&guestAccount.status==="created"?"We created an account for you. Use these details to login and track your rental under My Rentals.":"",
+      login_details:guestAccount&&guestAccount.status==="created"?`Your login details - Login ID: ${guestAccount.email} | Password: ${guestAccount.password}   (use these to login and track your rental under My Rentals)`:"",
+      phone:order.customerPhone,
+      product:newRentals.map(i=>`${i.name} \u00d7 ${i.qty||1}`).join(", "),
+      duration:allSame?`${monthsOf(newRentals[0])} Month${monthsOf(newRentals[0])===1?"":"s"}`:newRentals.map(i=>`${i.name}: ${monthsOf(i)} mo`).join(", "),
+      rent_amount:money(rentAmt),
+      coupon_label:order.couponCode?`Coupon discount (${order.couponCode})`:"Coupon discount",
+      discount_amount:discAmt>0?`\u2212 ${money(discAmt)}`:"None",
+      gst_amount:`+ ${money(gstAmt)}`,
+      total_amount:money(totalAmt),
+      amount:money(totalAmt),
+      address:`${order.customerAddress}${order.customerCity?", "+order.customerCity:""}${order.customerPin?" - "+order.customerPin:""}`
+    });
+  }
+
   try{ localStorage.setItem("fitrent_rentals",JSON.stringify([...newRentals,...previous])); }catch(e){}
   if(user?.email && (order.customerAadhaarFile || order.customerPanFile)){
     const me = getStorage("fitrent_users",[]).find(u=>u.email===user.email);
@@ -3947,6 +4466,22 @@ useEffect(()=>{
   setCheckout(false);
   setShowCart(false);
   setSelected(null);
+  setOrderInfo({
+    emailSent,
+    account:guestAccount,
+    name:order.customerName,
+    email:order.contactEmail,
+    address:order.customerAddress,
+    city:order.customerCity,
+    pin:order.customerPin,
+    phone:order.customerPhone,
+    coupon:order.couponCode,
+    rent:Number(order.rentTotal)||newRentals.reduce((t,i)=>t+Number(i.rentalPrice||i.price)*(i.qty||1),0),
+    discount:Number(order.couponDiscount)||0,
+    gst:Number(order.gstAmount)||0,
+    total:Number(order.totalAmount)||Math.round(newRentals.reduce((t,i)=>t+Number(i.rentalPrice||i.price)*(i.qty||1),0)*1.18),
+    items:newRentals.map(i=>({name:i.name,qty:i.qty||1,months:i.duration||i.rentalMonths||3,price:Number(i.rentalPrice||i.price||0)*(i.qty||1)}))
+  });
   setOrderDone(finalOrderNo);
 };
   const openProduct=(product)=>{
@@ -4026,7 +4561,7 @@ page==="home"
     onClose={() => setAuth(null)}
     onLogin={login}
   />
-) : null} {checkout&&<Checkout items={checkoutItems} onClose={()=>{setCheckout(false);setCheckoutItems([])}} onSuccess={finish}/>}{orderDone&&<OrderSuccess orderNo={orderDone} syncFailed={orderSyncFailed} onRentals={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("rentals");}} onHome={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("home");}}/>}
+) : null} {checkout&&<Checkout user={user} items={checkoutItems} onClose={()=>{setCheckout(false);setCheckoutItems([])}} onSuccess={finish}/>}{orderDone&&<OrderSuccess orderNo={orderDone} info={orderInfo} syncFailed={orderSyncFailed} onRentals={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("rentals");}} onHome={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("home");}}/>}
 
 
 
@@ -4051,7 +4586,7 @@ page==="home"
             <span><b>◉</b> 24/7<br/>Support</span>
           </div>
 
-          
+
 <div className="socials">
   {/* YouTube */}
   <a href="https://www.youtube.com/@inhousegym5544"
@@ -4113,7 +4648,7 @@ page==="home"
           <button onClick={()=>goHowSection("rental-duration")}>Rental Duration</button>
           <button onClick={()=>goHowSection("equipment-care")}>Equipment Care</button>
           <button onClick={()=>goHowSection("faqs")}>FAQs</button>
-          
+
         </div>
 
         <div className="footer-update">
@@ -4153,6 +4688,6 @@ page==="home"
   </footer>
 )}
 </>;
-}
+};
 
 createRoot(document.getElementById("root")).render(<App/>);
