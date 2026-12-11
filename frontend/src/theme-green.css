@@ -1,0 +1,452 @@
+/* InHouseGym - Green Theme. Sirf look aur layout. styles.css ke BAAD import karein. */
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+
+:root{
+  --ivory:#f7f3e8; --ivory-warm:#f1ebda; --sage:#e6f1e9; --cream:#f7f3e8; --white:#fffdf8;
+  --berry:#14503a; --berry-dark:#0d3828; --terracotta:#2f7d5b; --espresso:#10291f;
+  --line:rgba(16,41,31,.12); --muted:#66756d; --shadow:0 14px 36px rgba(16,41,31,.09);
+  --g:#14503a; --g-dark:#0d3828; --mint:#dcf3e4; --card:#fffdf8;
+}
+html body{background:var(--ivory)!important;color:var(--espresso)}
+html body #root, html body #root :is(h1,h2,h3,h4,p,span,b,strong,small,label,button,input,textarea,select,a,div,li,del){font-family:'Poppins',system-ui,sans-serif!important}
+html body #root :is(h1,h2,h3,h4){color:var(--espresso);letter-spacing:-.3px}
+html body #root :is(.page,.home-v2,.hero-strip,.detail-page,.shop-page,.rentals-page){background:var(--ivory)!important}
+html body #root :is(.section-kicker,.home-v2-kicker,.crumb,.detail-category){color:var(--g)!important}
+html body #root :is(.home-v2-section-head h2 span,.home-v2-story h2 span,.home-v2-benefits h2 span,.home-v2-cta h2 span){color:var(--g)!important}
+
+/* ---------- Buttons ---------- */
+html body #root :is(.dark-btn,.green-btn,.signup-btn,.home-v2-primary,.hero-strip-actions button,.home-v2-cta button){
+  background:var(--g)!important;border-color:var(--g)!important;color:#fff!important;border-radius:999px!important;box-shadow:0 8px 18px rgba(20,80,58,.2)!important}
+html body #root :is(.dark-btn,.green-btn,.signup-btn,.home-v2-primary):hover{background:var(--g-dark)!important}
+html body #root :is(.outline-btn,.back-checkout-btn,.home-v2-viewall){
+  background:var(--card)!important;border:1.5px solid var(--g)!important;color:var(--g)!important;border-radius:999px!important}
+html body #root :is(.back-btn,.coupon-remove){color:var(--g)!important}
+
+/* ---------- Header ---------- */
+html body #root .header{background:var(--card)!important;border-bottom:1px solid var(--line)!important}
+html body #root .header :is(.mobile-menu,.account-trigger,.cart-btn){color:var(--g)!important;border-color:var(--line)!important;background:var(--card)!important}
+html body #root .header .cart-btn em{background:var(--g)!important;color:#fff!important}
+html body #root .header .avatar-btn{background:var(--g)!important;color:#fff!important}
+html body #root .header .nav button.active,
+html body #root .header .mobile-category-title{color:var(--g)!important}
+html body #root .header .account-menu :is(button,strong){color:var(--espresso)}
+
+/* ---------- Home ---------- */
+html body #root .hero-strip-card{background:var(--card)!important;border-radius:22px!important;box-shadow:var(--shadow)!important}
+html body #root .hero-strip-tag{background:var(--g)!important;color:#fff!important}
+html body #root .return-policy-card{background:var(--card)!important;border-color:var(--line)!important;border-left-color:var(--g)!important;border-radius:20px!important}
+html body #root .return-policy-icon{background:var(--mint)!important;color:var(--g)!important}
+html body #root .hero-strip-stats b{color:var(--espresso)!important}
+html body #root .home-v2-hero-dots button.is-active{background:var(--g)!important}
+html body #root .growth1-panel{background:var(--g)!important;border-radius:24px!important}
+html body #root .growth1-panel :is(h2,strong,span){color:#fff!important}
+html body #root .growth1-cell{background:transparent!important}
+
+/* ---------- Product cards ---------- */
+html body #root .product-card{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)!important}
+html body #root .product-card .product-img{background:#fff!important}
+html body #root .product-card .weight-chip{background:var(--mint)!important;color:var(--g)!important;border-color:transparent!important}
+html body #root .product-card .price-row :is(strong,del,.rating){color:var(--g)!important}
+html body #root .product-card .price-row del{opacity:.55}
+html body #root .offer-badge{background:#fff0cc!important;color:#8a5800!important}
+html body #root .shop-category-tabs button{border-radius:999px!important;border-color:var(--line)!important;background:var(--card)!important;color:var(--espresso)!important}
+html body #root .shop-category-tabs button.selected{background:var(--g)!important;color:#fff!important}
+
+/* ---------- Product detail ---------- */
+html body #root .detail-page :is(.detail-gallery,.detail-copy,.detail-lower-panel){background:var(--card)!important;border:1px solid var(--line)!important;border-radius:22px!important}
+html body #root .detail-page .detail-popular-badge{background:var(--g)!important;color:#fff!important}
+html body #root .detail-page .rating-large{color:#e0a100!important}
+html body #root .detail-page .detail-final-price{color:var(--g)!important}
+html body #root .detail-page .detail-gst-box{background:var(--sage)!important;border-color:transparent!important;border-radius:16px!important}
+html body #root .detail-page .stab-badge{background:var(--sage)!important;border-color:var(--line)!important;color:var(--g)!important}
+html body #root .detail-page .delivery-pill{background:var(--mint)!important;color:var(--g)!important;border-color:transparent!important}
+html body #root .duration-row > *{border:1.5px solid var(--line)!important;border-radius:999px!important;background:var(--card)!important;color:var(--espresso)!important}
+html body #root .duration-row > .chosen{background:var(--g)!important;border-color:var(--g)!important;color:#fff!important}
+html body #root .detail-page .tabs button.active{color:var(--g)!important;border-color:var(--g)!important}
+html body #root .detail-page .detail-thumb.active{border-color:var(--g)!important}
+html body #root .gallery-dots button.active{background:var(--g)!important}
+
+/* ---------- Cart, checkout, login ---------- */
+html body #root :is(.cart-drawer,.checkout-card,.auth-card){background:var(--ivory)!important}
+html body #root .cart-drawer .cart-item{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:18px!important;padding:12px!important;margin-bottom:10px}
+html body #root .cart-drawer :is(.cart-item-copy strong,.mini-qty button,.trash){color:var(--g)!important}
+html body #root .cart-drawer .cart-summary{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;padding:16px!important}
+html body #root :is(.checkout-card,.auth-card) :is(input,textarea,select){background:var(--card)!important;border:1.5px solid var(--line)!important;border-radius:14px!important}
+html body #root :is(.checkout-card,.auth-card) :is(input,textarea,select):focus{outline:2px solid var(--g)!important;outline-offset:1px}
+html body #root .checkout-card .coupon-apply-row button:not(:disabled){background:var(--g)!important}
+html body #root .checkout-card .coupon-apply-row button{border-radius:999px!important}
+html body #root .auth-card button[type="button"]:not(.dark-btn):not(.icon-btn){color:var(--g)!important}
+
+/* ---------- My Rentals ---------- */
+html body #root .rental-card,html body #root .profile-side{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)}
+html body #root .profile-side button.active{background:var(--g)!important;color:#fff!important}
+html body #root .profile-mini > div{background:var(--g)!important;color:#fff!important}
+html body #root .rental-card .status:not(.cancelled){background:var(--mint)!important;color:var(--g)!important}
+
+/* ---------- Mobile layout ---------- */
+@media(max-width:760px){
+  /* menu left, logo center, cart right */
+  html body #root .header .header-inner{display:flex!important;align-items:center!important}
+  html body #root .header .logo-btn{position:absolute!important;left:50%!important;transform:translateX(-50%)!important;margin:0!important}
+  html body #root .header .logo{width:112px!important}
+  html body #root .header .logo img{object-position:center!important}
+  html body #root .header .header-actions{margin-left:auto!important;flex-direction:row-reverse!important;gap:6px!important}
+  html body #root .header .signup-btn{display:none!important}
+
+  html body #root :is(.product-grid,.home-v2-products){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+
+  /* sticky bottom bar on product page */
+  html body #root .detail-page{padding-bottom:96px!important}
+  html body #root .detail-page .detail-actions{position:fixed!important;left:0;right:0;bottom:0;z-index:60;margin:0!important;padding:12px 14px calc(12px + env(safe-area-inset-bottom))!important;background:var(--card)!important;border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(16,41,31,.1)}
+  html body #root .detail-page .detail-rent-actions{display:flex!important;flex-direction:row!important;gap:10px!important;width:100%!important}
+  html body #root .detail-page .detail-rent-actions button{flex:1!important;margin:0!important;width:auto!important}
+  /* .detail-copy ka transform/animation fixed bar ko tod deta hai */
+  html body #root .detail-page :is(.detail,.detail-copy){transform:none!important;animation:none!important;filter:none!important;backdrop-filter:none!important}
+  html body #root:has(.detail-page) .wa-support{bottom:92px!important}
+
+  /* cart and checkout as full screen pages */
+  html body #root .cart-drawer{width:100%!important;max-width:100%!important}
+  html body #root .modal-backdrop:has(.checkout-card){padding:0!important;align-items:stretch!important}
+  html body #root .checkout-card{width:100%!important;max-width:100%!important;height:100dvh!important;max-height:100dvh!important;border-radius:0!important;overflow-y:auto!important}
+}
+
+@media(max-width:760px){
+  html body #root .header .header-inner{position:relative!important}
+  html body #root .header .header-inner > button.logo-btn{position:absolute!important;grid-area:auto!important;left:50%!important;top:50%!important;right:auto!important;transform:translate(-50%,-50%)!important;width:auto!important;margin:0!important;padding:0!important}
+  /* photo box neeche wale card par na chadhe */
+  html body #root .detail-page .detail-gallery{height:auto!important;min-height:0!important;max-height:none!important}
+}
+
+/* ---------- Stock badges ---------- */
+html body #root .stock-badge{display:inline-block;width:fit-content;padding:3px 10px;margin-bottom:6px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1.5;background:var(--mint);color:var(--g)}
+html body #root .stock-badge.returning,html body #root .stock-badge.coming_soon{background:#fff0cc;color:#8a5800}
+html body #root .stock-badge.out_of_stock{background:#eceeed;color:#5c6662}
+html body #root .dark-btn:disabled{opacity:.5;cursor:not-allowed}
+html body #root .detail-page .detail-rent-actions .detail-rent-now:only-child{grid-column:1/-1;width:100%!important}
+
+/* ---------- Admin ---------- */
+html body #root :is(.admin4-app,.admin4-main,.admin4-login-page){background:var(--ivory)!important;background-image:none!important}
+html body #root :is(.admin4-app,.admin4-main,.admin4-login-page)::before,
+html body #root :is(.admin4-app,.admin4-main,.admin4-login-page)::after{display:none!important}
+html body #root :is(.admin4-sidebar,.admin4-card,.admin4-form-card,.admin4-stat,.admin4-login-card,.admin-login-card){background:var(--card)!important;border:1px solid var(--line)!important;border-radius:20px!important;box-shadow:var(--shadow)!important}
+html body #root :is(.admin4-label,.admin4-eyebrow,.admin4-menu-label,.admin-error){color:var(--g)!important}
+html body #root .admin4-nav button{border-radius:999px!important}
+html body #root .admin4-nav button:is(.active,.selected,[aria-current]){background:var(--g)!important;color:#fff!important;box-shadow:none!important}
+html body #root .admin4-nav button:is(.active,.selected,[aria-current]) *{color:#fff!important}
+html body #root :is(.admin4-primary,.admin4-login-submit,.admin4-view-products){background:var(--g)!important;border-color:var(--g)!important;color:#fff!important;border-radius:999px!important;box-shadow:none!important}
+html body #root :is(.admin4-view-all,.admin4-cancel,.admin4-back-site,.admin4-logout){color:var(--g)!important;border-color:var(--line)!important;border-radius:999px!important}
+html body #root :is(.admin4-main,.admin4-login-page) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea){border:1.5px solid var(--line)!important;border-radius:12px!important;background:#fff!important}
+html body #root .admin4-main input[type=checkbox]{accent-color:var(--g)}
+html body #root .equipment-switch input:checked + .switch-slider{background:var(--g)!important}
+html body #root .admin4-actions button:not(.danger){color:var(--g)!important;border-color:var(--line)!important;border-radius:999px!important;background:var(--card)!important}
+
+@media(max-width:760px){
+  html body #root .admin4-main{padding:14px 12px!important;min-width:0!important}
+  html body #root :is(.admin4-card,.admin4-form-card){padding:14px!important;min-width:0!important;max-width:100%!important}
+  html body #root .admin4-card-head{flex-wrap:wrap!important;gap:10px!important}
+  html body #root .admin4-card-head h2{font-size:22px!important}
+  html body #root :is(.admin4-form-layout,.admin4-form-fields,.admin4-field-grid){display:grid!important;grid-template-columns:minmax(0,1fr)!important}
+  html body #root .admin4-form-card :is(label,input,select,textarea){min-width:0!important;max-width:100%!important;box-sizing:border-box}
+  html body #root .admin4-form-card .admin4-form-fields > *,html body #root .admin4-form-card .admin4-field-grid > *{grid-column:1/-1!important}
+}
+
+html body #root :is(.admin4-cat-icon,.admin4-count,.admin4-category-row b,.admin4-category-row em,.admin4-category-row > span:last-child){background:var(--mint)!important;color:var(--g)!important}
+html body #root .admin4-login-submit{height:auto!important;min-height:50px!important}
+
+@media(max-width:760px){
+  /* products: har equipment ek card */
+  html body #root .admin4-products-page .admin4-table{display:block!important;overflow:visible!important;min-width:0!important;width:100%!important}
+  html body #root .admin4-products-page .admin4-table-row:not(:has(.admin4-actions)){display:none!important}
+  html body #root .admin4-products-page .admin4-table-row{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:6px 12px!important;min-width:0!important;width:100%!important;box-sizing:border-box;padding:14px!important;margin-bottom:12px;background:#fff!important;border:1px solid var(--line)!important;border-radius:18px!important}
+  html body #root .admin4-products-page .admin4-table-product{flex:0 0 100%!important;display:flex!important;gap:12px!important;align-items:center!important;min-width:0!important}
+  html body #root .admin4-products-page .admin4-table-product > div{min-width:0!important;flex:1!important}
+  html body #root .admin4-products-page .admin4-table-row > span:not(.admin4-seq){flex:0 0 auto!important;font-size:12px!important}
+  html body #root .admin4-products-page .admin4-actions{flex:0 0 100%!important;display:flex!important;flex-wrap:wrap!important;gap:8px!important;width:100%!important}
+  html body #root .admin4-products-page .admin4-actions > div:first-child{flex:0 0 100%!important;width:100%!important}
+  html body #root .admin4-products-page .admin4-actions > button{flex:1!important;min-height:40px}
+  html body #root .admin4-products-page .admin4-seq{display:flex!important;flex-direction:row!important;gap:6px!important}
+}
+html body #root .admin4-nav button :is(em,b,.admin4-count,span.admin4-count){background:var(--mint)!important;color:var(--g)!important}
+html body #root .admin4-nav button.active > :last-child:not(:first-child):is(em,b,small,span[class*="count"]){background:#fff!important;color:var(--g)!important}
+html body #root .admin4-actions > button{border-radius:999px!important}
+
+@media(max-width:760px){
+  html body #root .admin4-nav button{border-radius:16px!important}
+}
+/* ---------- Chhote fix ---------- */
+html body #root .ihg-chip--in_stock{background:var(--g-in-bg);color:var(--g-in-text)}
+html body #root .ihg-chip--coming_soon{background:var(--g-soon-bg);color:var(--g-soon-text)}
+html body #root .ihg-chip--out_of_stock{background:var(--g-out-bg);color:var(--g-out-text)}
+html body #root .header .header-actions :is(.account-trigger,.avatar-btn){border-radius:50%!important;overflow:hidden}
+
+
+/* ---------- Home banner slider ---------- */
+html body #root .ihg-car{--w:87%;max-width:1100px;margin:12px auto 0;overflow:hidden}
+html body #root .ihg-car__view{overflow:hidden;touch-action:pan-y;padding:4px 0 10px;cursor:grab}
+html body #root .ihg-car__view:active{cursor:grabbing}
+html body #root .ihg-car__track{display:flex;width:100%;transform:translateX(calc((100% - var(--w)) / 2 - var(--pos) * var(--w) + var(--dx)))}
+html body #root .ihg-car__track.is-anim{transition:transform .5s cubic-bezier(.22,.8,.28,1)}
+html body #root .ihg-car__slide{flex:0 0 var(--w);min-width:0;padding:0 4px;border:0;background:none;cursor:pointer;transform:scaleY(.9);opacity:.7;transition:transform .5s ease,opacity .5s ease}
+html body #root .ihg-car__slide.is-on{transform:none;opacity:1}
+html body #root .ihg-car__slide img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:18px;box-shadow:0 8px 18px rgba(16,41,31,.16);pointer-events:none;user-select:none}
+html body #root .ihg-car__dots{display:flex;justify-content:center;align-items:center;gap:6px}
+html body #root .ihg-car__dots button{position:relative;width:8px;height:8px;padding:0;border:0;border-radius:99px;overflow:hidden;background:#b9c4bd;cursor:pointer;transition:width .35s ease}
+html body #root .ihg-car__dots button[aria-current="true"]{width:30px}
+html body #root .ihg-car__dots i{position:absolute;inset:0;background:#14503a;transform:scaleX(0);transform-origin:left}
+html body #root .ihg-car__dots button[aria-current="true"] i{animation:ihg-fill 3s linear forwards}
+@keyframes ihg-fill{to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){
+  html body #root .ihg-car__track.is-anim,html body #root .ihg-car__slide{transition:none}
+  html body #root .ihg-car__dots button[aria-current="true"] i{animation:none;transform:scaleX(1)}
+}
+
+/* ---------- Shop by Category ---------- */
+html body #root .ihg-shop__head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+html body #root .ihg-shop__head .ihg-shop__title{margin:0!important;font-size:17px!important}
+html body #root .ihg-viewall{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0;border:0;background:none;color:#14503a;font-size:12px;font-weight:600;cursor:pointer}
+html body #root .ihg-viewall svg{width:15px;height:15px}
+html body #root .ihg-tiles{gap:7px!important}
+html body #root .ihg-tile{width:100%;min-height:66px!important;height:66px;padding:8px 2px!important;gap:4px!important;border-radius:13px!important;border:1px solid #eee3d2!important;box-shadow:none!important}
+html body #root .ihg-tile[aria-pressed="false"]{background:#f8efe3!important}
+html body #root .ihg-tile[aria-pressed="true"]{box-shadow:0 6px 14px rgba(20,80,45,.25)!important}
+html body #root .ihg-tile svg{width:27px;height:27px}
+html body #root .ihg-tile span{font-size:clamp(9.5px,2.7vw,12px)!important;white-space:nowrap;line-height:1.2}
+
+/* category box: chaude aur kam unche */
+html body #root .ihg-tiles{gap:5px!important}
+html body #root .ihg-tile{height:52px;min-height:52px!important;padding:4px 0!important;gap:2px!important;border-radius:12px!important}
+html body #root .ihg-tile svg{width:22px;height:22px}
+
+/* home: View All button */
+html body #root .ihg-more{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;max-width:360px;margin:16px auto 0;min-height:46px}
+html body #root .ihg-more svg{width:18px;height:18px}
+html body #root .ihg-tile span{white-space:nowrap;font-size:clamp(9px,2.5vw,12px)!important;letter-spacing:-.2px}
+
+/* category page: Back to Home */
+html body #root .ihg-back-home{display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:10px 16px 0;padding:0 16px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:#14503a;font-size:12.5px;font-weight:600;cursor:pointer}
+
+/* logo asli laal rang mein */
+html body.ihg-green #root .header .logo img{filter:none!important}
+
+/* Pre-Book: delivery date */
+html body #root .prebook-note{display:flex;flex-direction:column;gap:2px;margin:0 0 14px;padding:12px 14px;border-radius:14px;background:#fff0cc;color:#6d4600;font-size:13px;text-align:left}
+html body #root .prebook-note strong{font-weight:700}
+
+/* category icons: design jaise, box ka shape wahi */
+html body #root .ihg-tile .cat-ico{display:block;width:38px;height:27px;flex:none;background:currentColor;-webkit-mask:var(--ico) center/contain no-repeat;mask:var(--ico) center/contain no-repeat}
+html body #root .ihg-tile{gap:1px!important;padding:3px 0!important}
+
+/* product cards: photo, naam, rating, weight, price, button sab ek level mein */
+html body #root .ihg-grid{align-items:stretch}
+html body #root .ihg-grid > li{display:flex;min-width:0}
+html body #root .ihg-card{display:flex!important;flex-direction:column!important;width:100%;height:100%;box-sizing:border-box}
+html body #root .ihg-card > .ihg-chip{align-self:flex-start;white-space:nowrap}
+html body #root .ihg-card .ihg-card__media{display:block;flex:none;width:100%;aspect-ratio:1/1;height:auto!important;min-height:0!important;padding:0;margin:8px 0;overflow:hidden;position:relative}
+html body #root .ihg-card .ihg-card__media img{position:absolute;inset:0;width:100%!important;height:100%!important;max-height:none!important;object-fit:contain!important;object-position:center!important}
+html body #root .ihg-card .ihg-card__rating{flex:none;margin:0 0 6px!important}
+html body #root .ihg-card .ihg-weight{align-self:flex-start;margin:0!important}
+html body #root .ihg-card .ihg-price{margin:auto 0 0!important;padding-top:10px}
+html body #root .ihg-card > .ihg-btn{width:100%;flex:none;margin:10px 0 0!important}
+html body #root .ihg-card .ihg-price{display:flex;flex-wrap:nowrap!important;align-items:baseline;white-space:nowrap;gap:4px}
+html body #root .ihg-card .ihg-weight{white-space:nowrap}
+@media(max-width:380px){
+  html body #root .ihg-card .ihg-weight{font-size:9.5px!important;padding-left:7px!important;padding-right:7px!important}
+  html body #root .ihg-card .ihg-price strong{font-size:16px!important}
+  html body #root .ihg-card .ihg-price small{font-size:9.5px!important}
+}
+
+/* naam ek line mein: beech ka khaali gap khatam */
+html body #root .ihg-card .ihg-card__name{display:block;height:auto;min-height:0!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(12px,3.4vw,15px)!important;line-height:1.35!important;margin:0 0 4px!important}
+html body #root .ihg-card .ihg-price{padding-top:8px}
+html body #root .ihg-card{gap:0!important}
+html body #root .ihg-card .ihg-card__rating{margin:0 0 6px!important;min-height:0!important;line-height:1.3}
+
+/* ---------- Mobile/tablet banner: bada beech wala, kinaron tak ---------- */
+@media(max-width:899px){
+  html body #root .ihg-car{--w:91%;max-width:none;width:calc(100% + 32px);margin:2px -16px 0}
+}
+@media(min-width:640px) and (max-width:899px){
+  html body #root .ihg-car{width:calc(100% + 48px);margin-left:-24px;margin-right:-24px}
+}
+
+/* ---------- Desktop banner ---------- */
+@media(min-width:900px){
+  html body #root .ihg-home{max-width:none;width:100%;box-sizing:border-box;padding-left:24px;padding-right:24px}
+  html body #root .ihg-home .ihg-shop{max-width:none;width:100%;margin-left:0;margin-right:0}
+  /* pehle wala slider: beech mein ek banner, side wale poori width tak */
+  html body #root .ihg-car{--w:76%;max-width:none;width:calc(100% + 48px);margin:6px -24px 0}
+  html body #root .ihg-car__slide{padding:0 8px}
+}
+/* bahut badi screen: 6 machine ek line mein */
+@media(min-width:1500px){
+  html body #root .ihg-home .ihg-shop .ihg-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:18px}
+}
+
+/* ---------- Card photos: har machine ek jaise safed box mein ---------- */
+html body #root .ihg-card .ihg-card__media{position:relative;background:#fff;border:1px solid #efe5d6;border-radius:14px;box-sizing:border-box}
+html body #root .ihg-card .ihg-card__media img{box-sizing:border-box;padding:7px!important;object-fit:contain!important;object-position:center!important;mix-blend-mode:multiply;filter:brightness(1.08) contrast(1.04)}
+
+/* ---------- Order Confirmed popup ---------- */
+html body #root .order-success-card.os-card{padding:0!important;max-width:460px!important;max-height:92vh;overflow-x:hidden;overflow-y:auto!important;background:#f8f4e9;border:0;border-radius:24px}
+html body #root .os-hero{position:relative;padding:26px 22px 24px;color:#fff;background:radial-gradient(circle at 88% 8%,rgba(255,255,255,.14) 0 70px,transparent 71px),radial-gradient(circle at 6% 96%,rgba(255,255,255,.09) 0 90px,transparent 91px),linear-gradient(150deg,#1f6b48,#0f3d2c);border-radius:0 0 28px 28px}
+html body #root .os-check{width:68px;height:68px;margin:0 auto 10px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#fff;color:#14503a;box-shadow:0 0 0 8px rgba(255,255,255,.14),0 0 0 15px rgba(242,193,78,.18);animation:os-pop .5s cubic-bezier(.2,1.6,.4,1) both}
+html body #root .os-check svg{stroke-width:3}
+@keyframes os-pop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+html body #root .os-card .os-hero h2{margin:14px 0 8px;color:#fff!important;font-size:25px}
+html body #root .os-card .order-success-no{display:inline-block;margin:0;padding:6px 18px;border:1px dashed #f2c14e;border-radius:999px;background:rgba(255,255,255,.1);color:#ffe3a1;font-size:13px;font-weight:700}
+html body #root .os-card .os-thanks{margin:12px 0 0;font-size:13.5px;line-height:1.6;color:#dcefe4}
+html body #root .os-body{padding:16px 16px 20px}
+html body #root .os-box,html body #root .os-sum{margin-bottom:12px;padding:14px 16px;text-align:left;background:#fffdf8;border:1px solid #e7e0cf;border-radius:16px;box-shadow:0 4px 12px rgba(16,41,31,.05)}
+html body #root .os-mint{background:#e9f4ec;border-color:#c5e0ce}
+html body #root .os-warm{background:#fff6e0;border-color:#f0dca6}
+html body #root .os-title{font-size:14px;font-weight:700;color:#10291f}
+html body #root .os-text{margin-top:4px;font-size:13px;line-height:1.65;color:#45564d;overflow-wrap:anywhere}
+html body #root .os-mailbtn{display:inline-block;margin-top:10px;padding:9px 18px;border-radius:999px;background:#14503a;color:#fff;font-size:12px;font-weight:700;text-decoration:none}
+html body #root .os-sum{padding:0;overflow:hidden}
+html body #root .os-cap{padding:11px 16px;background:#14503a;color:#fff;font-size:11px;font-weight:700;letter-spacing:1.2px}
+html body #root .os-row{display:flex;justify-content:space-between;gap:14px;margin:0 16px;padding:10px 0;border-bottom:1px dashed #e4ddca;font-size:13px}
+html body #root .os-row > span:first-child{color:#6b786f}
+html body #root .os-row > span:last-child{color:#10291f;text-align:right;max-width:62%;overflow-wrap:anywhere}
+html body #root .os-item > span:first-child{color:#10291f;font-weight:700;text-align:left}
+html body #root .os-disc > span:last-child{color:#15803d;font-weight:700}
+html body #root .os-total{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 16px;background:#e3f0e6;font-size:13px;font-weight:700;color:#10291f}
+html body #root .os-total > span:last-child{font-size:21px;font-weight:800;color:#14503a}
+html body #root .os-cred{display:flex;justify-content:space-between;gap:12px;margin-bottom:6px;padding:9px 12px;border:1px dashed #d9bc66;border-radius:10px;background:#fff;font-size:13px}
+html body #root .os-cred span{color:#8a6a1f;font-weight:600}
+html body #root .os-cred b{color:#10291f;text-align:right;word-break:break-all}
+html body #root .os-small{font-size:11.5px;color:#8a6a1f}
+html body #root .os-steps{margin:10px 0 0;padding:0;list-style:none;counter-reset:os}
+html body #root .os-steps li{position:relative;counter-increment:os;padding:2px 0 12px 36px;font-size:13px;line-height:1.55;color:#45564d}
+html body #root .os-steps li::before{content:counter(os);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#14503a;color:#fff;font-size:12px;font-weight:700}
+html body #root .os-steps li:not(:last-child)::after{content:"";position:absolute;left:11.5px;top:26px;bottom:2px;width:1px;background:#bcd6c4}
+html body #root .os-steps li:last-child{padding-bottom:0}
+html body #root .os-help{margin:2px 0 14px;font-size:13px;color:#6b786f}
+html body #root .os-help a{color:#14503a;font-weight:800;text-decoration:none}
+html body #root .os-card .order-success-actions button{border-radius:999px!important}
+html body #root .os-card .order-success-actions .dark-btn{background:linear-gradient(135deg,#1f6b48,#14503a)!important;border-color:#14503a!important;color:#fff!important}
+html body #root .os-card .order-success-actions .outline-btn{background:#fffdf8!important;border:1.5px solid #14503a!important;color:#14503a!important}
+
+/* ---------- Delivery details popup + "Add details" card ---------- */
+html body .ddf-modal{background:#f8f4e9}
+html body .ddf-head{background:radial-gradient(circle at 90% 105%,rgba(255,255,255,.12) 0 74px,transparent 75px),linear-gradient(150deg,#1f6b48,#0f3d2c);border-radius:0 0 24px 24px}
+html body .ddf-kicker{color:#f2c14e;opacity:1}
+html body .ddf-head h2{color:#fff}
+html body .ddf-pill{border:1px dashed #f2c14e;color:#ffe3a1;background:rgba(255,255,255,.1)}
+html body .ddf-card{background:#fffdf8;border-color:#e7e0cf;border-radius:18px;box-shadow:0 4px 12px rgba(16,41,31,.05)}
+html body .ddf-ic{background:linear-gradient(135deg,#1f6b48,#14503a);color:#fff;border-radius:50%}
+html body .ddf-ct{color:#10291f}
+html body .ddf-lbl{color:#274137}
+html body .ddf-in{background:#fff;border-color:#e4ddca;border-radius:12px}
+html body .ddf-in:focus{border-color:#14503a;box-shadow:0 0 0 3px rgba(20,80,58,.14)}
+html body .ddf-opt{background:#fff;border-color:#e4ddca;border-radius:14px;color:#274137}
+html body .ddf-opt:hover{border-color:#14503a}
+html body .ddf-opt.on{border-color:#14503a;background:#14503a;color:#fff;box-shadow:0 6px 14px rgba(20,80,58,.25)}
+html body .ddf-loc{border-color:#8dbfa1;background:#e9f4ec;color:#14503a}
+html body .ddf-loc:hover{background:#dcefe2}
+html body .ddf-locok a{color:#14503a}
+html body .ddf-link{color:#14503a}
+html body .ddf-spin{border-color:#c5e0ce;border-top-color:#14503a}
+html body .ddf-foot{background:linear-gradient(180deg,rgba(248,244,233,0),#f8f4e9 28%)}
+html body .ddf-primary{background:linear-gradient(135deg,#1f6b48,#14503a);color:#fff;border-radius:999px;box-shadow:0 8px 20px rgba(20,80,58,.3)}
+html body .ddf-primary:hover{background:#0f3d2c}
+html body .ddf-done h3{color:#10291f}
+html body .ddf-cta{border-color:#e9d49a;background:linear-gradient(135deg,#fff3d6,#fffdf8 75%);border-radius:18px}
+html body .ddf-cta-ic{background:linear-gradient(135deg,#1f6b48,#14503a);border-radius:50%}
+html body .ddf-cta-t{color:#10291f}
+html body .ddf-cta-b{background:#14503a;border-radius:999px}
+html body .ddf-cta-b:hover{background:#0f3d2c}
+html body .ddf-cta.ok{border-color:#c5e0ce;background:#e9f4ec}
+html body .ddf-cta.ok .ddf-cta-b{background:#fff;color:#14503a;border:1.5px solid #8dbfa1}
+/* desktop: Order Confirmed screen ke beech mein */
+@media(min-width:900px){
+  html body #root .modal-backdrop:has(.os-card){justify-content:center!important;align-items:center!important;padding:20px!important}
+  html body #root .order-success-card.os-card{height:auto!important;max-height:calc(100vh - 40px)!important;margin:0!important;width:460px!important;border-radius:24px!important}
+}
+
+/* ---------- Pre-Book pehchaan (customer + admin) ---------- */
+html body .pb-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:5px;line-height:1.3}
+html body .pb-badge{display:inline-block;padding:3px 8px;border-radius:6px;background:#b45a07;color:#fff;font-size:10px;font-weight:800;letter-spacing:.8px;line-height:1.3;white-space:nowrap}
+html body .pb-when{font-size:11.5px;font-weight:700;color:#8a4a05}
+html body .pb-count{padding:6px 12px;border-radius:999px;background:#fff0d2;color:#8a4a05;border:1px solid #e9c373;font-size:12px;font-weight:800;white-space:nowrap}
+html body .pb-note{margin:0 0 18px;font-size:13px;font-weight:700;color:#8a4a05}
+html body #root .os-preflag{display:inline-block;margin-top:14px;padding:4px 14px;border-radius:999px;background:#f2c14e;color:#3b2600;font-size:11px;font-weight:800;letter-spacing:1.2px}
+html body #root .os-pre .os-hero h2{margin-top:8px}
+html body #root .os-prebox{background:#fff0d2;border:1.5px dashed #d29a2e}
+html body #root .os-prerow{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:8px;padding:9px 12px;border-radius:10px;background:#fffdf8;font-size:13px;color:#10291f}
+html body #root .os-prerow b{color:#8a4a05}
+html body .ddf-prepill{margin-left:8px;border-style:solid;background:#f2c14e;color:#3b2600;border-color:#f2c14e;font-weight:800}
+html body #root .admin-prebook-row{background:#fff8e8!important;box-shadow:inset 4px 0 0 #c9760f}
+
+/* Keep product-card and product-detail text inside its responsive layout. */
+html body #root .ihg-card,
+html body #root .detail-page :is(.detail,.detail-copy,.detail-lower-panel) {
+  min-width: 0;
+}
+html body #root .ihg-card .ihg-card__name {
+  height: auto;
+  white-space: normal !important;
+  overflow: visible !important;
+  overflow-wrap: anywhere;
+  text-overflow: clip !important;
+}
+html body #root .ihg-card .ihg-weight {
+  max-width: 100%;
+  box-sizing: border-box;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+html body #root .ihg-card .ihg-price {
+  max-width: 100%;
+  min-width: 0;
+  flex-wrap: wrap !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  gap: 2px 4px;
+}
+html body #root .ihg-card .ihg-price > * {
+  min-width: 0;
+  max-width: 100%;
+}
+html body #root .detail-page .detail-copy,
+html body #root .detail-page .detail-lower-panel .tab-copy,
+html body #root .detail-page .detail-spec-list li {
+  overflow-wrap: anywhere;
+}
+html body #root .detail-page .detail-copy h1 {
+  overflow-wrap: anywhere;
+}
+html body #root .detail-page .detail-copy .detail-price {
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html body #root .detail-page .detail-specifications > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+html body #root .detail-page .detail-specifications > div > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+html body #root .ihg-card .ihg-price > strong,
+html body #root .detail-page .detail-price .detail-final-price {
+  order: 1;
+}
+html body #root .ihg-card .ihg-price > del,
+html body #root .detail-page .detail-price .detail-original-price {
+  order: 2;
+}
+html body #root .ihg-card .ihg-price > small,
+html body #root .detail-page .detail-price > small {
+  order: 3;
+}
+html body #root .ihg-card .ihg-price > .ihg-off,
+html body #root .detail-page .detail-price > .offer-badge {
+  order: 4;
+}
+html body #root .detail-page .detail-copy .detail-price .detail-original-price {
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+}

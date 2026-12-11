@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;1,700&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Karla:wght@400;500;600;700&display=swap');
 
 :root{
@@ -8715,4 +8716,489 @@ html, body, #root {
   #root .checkout-card .checkout-bottom{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important}
   #root .checkout-card .checkout-bottom .outline-btn{width:100%!important;min-height:46px!important;font-size:14px!important;border-radius:12px!important}
   #root .checkout-card .checkout-bottom-left{width:100%!important}
+}
+
+/* ===================== GREEN THEME (new design) ===================== */
+/* ==========================================================================
+   InHouseGym – Green theme (Step 1 + category tiles / product cards)
+   Import AFTER styles.css:   import "./theme-green.css";
+   Every class here starts with "ihg-" so nothing in styles.css is touched.
+   ========================================================================== */
+
+:root {
+  /* surfaces */
+  --g-bg: #fbf6ef;
+  --g-bg-end: #fdf0e8;
+  --g-card: #fffdf9;
+  --g-border: #efe5d3;
+  --g-chip: #efe6d8;
+
+  /* text */
+  --g-text: #14391f;
+  --g-muted: #4c5f52;
+
+  /* primary */
+  --g-primary: #1f5a37;
+  --g-btn-from: #1f6b3f;
+  --g-btn-to: #14502d;
+
+  /* status */
+  --g-in-bg: #d8f0dc;
+  --g-in-text: #14502d;
+  --g-soon-bg: #ffe9c6;
+  --g-soon-text: #8a4d00;
+  --g-soon-line: #c58a43;
+  --g-out-bg: #e7e2d8;
+  --g-out-text: #3b463f;
+  --g-danger: #b00020;
+  --g-star: #e8a317;
+
+  /* shape + type */
+  --g-radius-card: 24px;
+  --g-radius-input: 14px;
+  --g-shadow: 0 10px 28px rgba(20, 57, 31, 0.08);
+  --g-shadow-btn: 0 8px 18px rgba(20, 80, 45, 0.28);
+  --g-font: "Poppins", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Optional: turn on the cream→peach page background by adding
+   class="ihg-green" to <body> (index.html or in main.jsx useEffect). */
+body.ihg-green {
+  font-family: var(--g-font);
+  color: var(--g-text);
+  background: linear-gradient(180deg, var(--g-bg) 0%, var(--g-bg-end) 100%) fixed;
+}
+
+/* ---------- section wrapper ---------- */
+.ihg-shop {
+  font-family: var(--g-font);
+  color: var(--g-text);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 8px 16px 40px;
+}
+.ihg-shop *,
+.ihg-shop *::before,
+.ihg-shop *::after {
+  box-sizing: border-box;
+}
+.ihg-shop button {
+  font-family: inherit;
+}
+.ihg-shop :focus-visible {
+  outline: 3px solid #1f6b3f;
+  outline-offset: 2px;
+}
+
+.ihg-shop__title {
+  margin: 20px 0 12px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- category tiles ---------- */
+.ihg-tiles {
+  display: grid;
+  grid-template-columns: repeat(var(--ihg-tiles, 4), minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+.ihg-tile {
+  width: 100%;
+  min-height: 88px;
+  padding: 12px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  background: var(--g-chip);
+  color: var(--g-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s, color 0.15s;
+}
+.ihg-tile svg {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+.ihg-tile:hover {
+  background: #e9dfce;
+}
+.ihg-tile[aria-pressed="true"] {
+  background: linear-gradient(180deg, var(--g-btn-from), var(--g-btn-to));
+  color: #fff;
+  box-shadow: var(--g-shadow-btn);
+}
+
+/* ---------- heading row ---------- */
+.ihg-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.ihg-list-head h2 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.ihg-list-head span {
+  font-size: 0.82rem;
+  color: var(--g-muted);
+}
+
+/* ---------- grid ---------- */
+.ihg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ihg-grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+/* ---------- product card ---------- */
+.ihg-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--g-card);
+  border: 1px solid var(--g-border);
+  border-radius: var(--g-radius-card);
+  box-shadow: var(--g-shadow);
+}
+
+.ihg-chip {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ihg-chip svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+.ihg-chip--in {
+  background: var(--g-in-bg);
+  color: var(--g-in-text);
+}
+.ihg-chip--coming,
+.ihg-chip--returning {
+  background: var(--g-soon-bg);
+  color: var(--g-soon-text);
+}
+.ihg-chip--out {
+  background: var(--g-out-bg);
+  color: var(--g-out-text);
+}
+
+.ihg-card__media {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1 / 0.92;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.ihg-card__media img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+.ihg-card__name {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.005em;
+}
+.ihg-card__rating {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--g-muted);
+}
+.ihg-card__rating svg {
+  width: 13px;
+  height: 13px;
+  fill: var(--g-star);
+  flex: none;
+}
+.ihg-weight {
+  align-self: flex-start;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--g-chip);
+  color: var(--g-text);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.ihg-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.ihg-price strong {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.ihg-price small {
+  font-size: 0.74rem;
+  color: var(--g-muted);
+}
+.ihg-price del {
+  font-size: 0.8rem;
+  color: var(--g-muted);
+}
+.ihg-off {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--g-in-bg);
+  color: var(--g-in-text);
+  font-size: 0.66rem;
+  font-weight: 700;
+}
+
+/* ---------- buttons ---------- */
+.ihg-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.ihg-btn:active {
+  transform: translateY(1px);
+}
+.ihg-btn--primary {
+  background: linear-gradient(180deg, var(--g-btn-from), var(--g-btn-to));
+  color: #fff;
+  box-shadow: var(--g-shadow-btn);
+}
+.ihg-btn--outline {
+  background: var(--g-card);
+  border-color: var(--g-soon-line);
+  color: var(--g-soon-text);
+}
+.ihg-btn--muted {
+  background: var(--g-out-bg);
+  border-color: #d3ccbd;
+  color: var(--g-out-text);
+}
+
+.ihg-empty {
+  padding: 36px 16px;
+  text-align: center;
+  color: var(--g-muted);
+  background: var(--g-card);
+  border: 1px dashed var(--g-border);
+  border-radius: var(--g-radius-card);
+}
+
+
+/* ---------- page wrapper + treadmill weight chips ---------- */
+.ihg-page { min-height: 60vh; padding-top: 8px; }
+.ihg-filter {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 14px;
+  padding: 2px 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ihg-filter::-webkit-scrollbar { display: none; }
+.ihg-filter__btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--g-chip);
+  color: var(--g-text);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.ihg-filter__btn[aria-pressed="true"] {
+  background: var(--g-card);
+  border-color: var(--g-primary);
+  color: var(--g-primary);
+}
+
+/* ---------- tablet / desktop ---------- */
+@media (min-width: 640px) {
+  .ihg-shop { padding-inline: 24px; }
+  .ihg-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+}
+@media (min-width: 768px) {
+  .ihg-tiles { max-width: 640px; }
+  .ihg-tile { min-height: 96px; font-size: 0.82rem; }
+  .ihg-tile svg { width: 30px; height: 30px; }
+}
+@media (min-width: 1100px) {
+  .ihg-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
+  .ihg-card { padding: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ihg-shop * { transition: none !important; }
+}
+
+/* ==========================================================================
+   HOME PAGE: ribbon, hero, trust strip
+   ========================================================================== */
+.ihg-home {
+  font-family: var(--g-font);
+  color: var(--g-text);
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 12px 16px 0;
+}
+.ihg-home *, .ihg-home *::before, .ihg-home *::after { box-sizing: border-box; }
+.ihg-home button { font-family: inherit; }
+.ihg-home :focus-visible { outline: 3px solid #1f6b3f; outline-offset: 2px; }
+.ihg-home .ihg-shop { padding-inline: 0; scroll-margin-top: 88px; }
+
+/* festive offer ribbon */
+.ihg-ribbon {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 4px 10px; margin: 0 0 12px; padding: 10px 16px;
+  border-radius: 18px; color: #fff; font-size: 0.78rem; font-weight: 600;
+  text-align: center; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* hero */
+.ihg-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  min-height: 236px; border-radius: 28px;
+  background: linear-gradient(135deg, #f6ead7, #fbf3e8);
+  box-shadow: var(--g-shadow);
+}
+.ihg-hero__slides { position: absolute; inset: 0; z-index: -2; }
+.ihg-hero__img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; opacity: 0; transition: opacity 0.7s ease;
+}
+.ihg-hero__img.is-on { opacity: 1; }
+.ihg-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, rgba(251,246,239,.97) 0%, rgba(251,246,239,.88) 42%, rgba(251,246,239,.15) 78%, rgba(251,246,239,0) 100%);
+}
+.ihg-hero__copy {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+  max-width: 62%; padding: 24px 0 48px 20px;
+}
+.ihg-hero h1 {
+  margin: 0; font-size: clamp(1.85rem, 8vw, 3.1rem); font-weight: 700;
+  font-style: italic; line-height: 1.05; letter-spacing: -0.02em; color: var(--g-text);
+}
+.ihg-hero p { margin: 0; font-size: 0.85rem; font-weight: 500; line-height: 1.45; }
+.ihg-hero__cta {
+  width: auto; margin-top: 4px; padding: 0 22px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.ihg-hero__cta svg { width: 18px; height: 18px; }
+.ihg-hero__dots { position: absolute; left: 14px; bottom: 0; display: flex; }
+.ihg-hero__dots button {
+  width: 24px; height: 44px; padding: 0; border: 0; background: none;
+  display: grid; place-items: center; cursor: pointer;
+}
+.ihg-hero__dots button::before {
+  content: ""; width: 8px; height: 8px; border-radius: 99px;
+  background: rgba(20, 57, 31, 0.28); transition: width 0.2s, background 0.2s;
+}
+.ihg-hero__dots button[aria-current="true"]::before { width: 18px; background: var(--g-primary); }
+
+/* trust strip */
+.ihg-trust {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  margin: 14px 0 6px; padding: 10px 4px; list-style: none;
+  background: #eef3e8; border: 1px solid #dfe8d6; border-radius: 20px;
+}
+.ihg-trust li {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 4px; font-size: 0.66rem; font-weight: 500; line-height: 1.2;
+}
+.ihg-trust li + li { border-left: 1px solid #cfdcc6; }
+.ihg-trust svg { width: 20px; height: 20px; flex: none; }
+
+@media (max-width: 380px) {
+  .ihg-trust li { flex-direction: column; text-align: center; gap: 4px; }
+}
+@media (min-width: 640px) {
+  .ihg-home { padding-inline: 24px; }
+  .ihg-trust li { font-size: 0.85rem; gap: 10px; }
+  .ihg-trust svg { width: 24px; height: 24px; }
+}
+@media (min-width: 900px) {
+  .ihg-hero { min-height: 380px; border-radius: 32px; }
+  .ihg-hero__copy { max-width: 46%; padding: 56px 0 64px 48px; gap: 14px; }
+  .ihg-hero p { font-size: 1.05rem; max-width: 420px; }
+  .ihg-hero__dots { left: 36px; }
+}
+
+/* ==========================================================================
+   HEADER recolor (colours only – your layout rules in styles.css stay).
+   Needs <body class="ihg-green">.
+   Logo: a recolour filter turns the red PNG green. When you have a real green
+   logo file, replace the image and delete the "filter" line.
+   ========================================================================== */
+body.ihg-green #root .header {
+  background: rgba(251, 246, 239, 0.94) !important;
+  border-bottom: 1px solid var(--g-border) !important;
+  box-shadow: none !important;
+}
+body.ihg-green #root .header::after { display: none !important; }
+body.ihg-green #root .header .mobile-menu {
+  background: var(--g-card) !important;
+  border-color: var(--g-border) !important;
+  color: var(--g-text) !important;
+}
+body.ihg-green #root .header .icon-btn { color: var(--g-text) !important; }
+body.ihg-green #root .header .cart-btn em { background: var(--g-primary) !important; color: #fff !important; }
+body.ihg-green #root .header .avatar-btn span { background: var(--g-primary) !important; color: #fff !important; }
+body.ihg-green #root .header .logo img { filter: hue-rotate(125deg) saturate(0.85) brightness(0.72); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ihg-hero__img, .ihg-hero__dots button::before { transition: none; }
 }
