@@ -1,3 +1,21 @@
 node_modules/
 dist/
 .env
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Extra local project folders
+/inhouse-gym-backend-/
+/inhousegym/
+
+# Local temporary file
+/frontend/git

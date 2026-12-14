@@ -193,8 +193,7 @@ html body #root .ihg-car__dots{display:flex;justify-content:center;align-items:c
 html body #root .ihg-car__dots button{position:relative;width:8px;height:8px;padding:0;border:0;border-radius:99px;overflow:hidden;background:#b9c4bd;cursor:pointer;transition:width .35s ease}
 html body #root .ihg-car__dots button[aria-current="true"]{width:30px}
 html body #root .ihg-car__dots i{position:absolute;inset:0;background:#14503a;transform:scaleX(0);transform-origin:left}
-html body #root .ihg-car__dots button[aria-current="true"] i{animation:ihg-fill 3s linear forwards}
-@keyframes ihg-fill{to{transform:scaleX(1)}}
+html body #root .ihg-car__dots button[aria-current="true"] i{transform:scaleX(1)} /* seedha bhara hua, bharne ka animation nahi */
 @media(prefers-reduced-motion:reduce){
   html body #root .ihg-car__track.is-anim,html body #root .ihg-car__slide{transition:none}
   html body #root .ihg-car__dots button[aria-current="true"] i{animation:none;transform:scaleX(1)}
@@ -450,3 +449,54 @@ html body #root .detail-page .detail-copy .detail-price .detail-original-price {
   font-weight: 600;
   text-decoration-thickness: 1.5px;
 }
+
+/* ---------- Category page photo banner ---------- */
+html body #root .cat-hero{position:relative;display:flex;align-items:center;height:172px;overflow:hidden;border:1px solid #e7e0cf;border-radius:20px;background:linear-gradient(110deg,#fffdf8 0%,#f7f0e2 55%,#e9f1e6 100%)}
+html body #root .cat-hero img{position:absolute;top:0;right:0;height:100%;width:auto;max-width:60%;object-fit:cover;object-position:center;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 34%);mask-image:linear-gradient(90deg,transparent 0,#000 34%)}
+html body #root .cat-hero__copy{position:relative;z-index:1;max-width:56%;padding:0 0 0 16px}
+html body #root .cat-hero h1{margin:0 0 6px!important;font-size:clamp(22px,6.4vw,30px)!important;line-height:1.1!important;color:#10291f}
+html body #root .cat-hero p{margin:0;font-size:12px;line-height:1.5;color:#55645b}
+@media(min-width:760px){
+  html body #root .cat-hero{height:260px;border-radius:24px}
+  html body #root .cat-hero img{max-width:62%;-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 30%);mask-image:linear-gradient(90deg,transparent 0,#000 30%)}
+  html body #root .cat-hero__copy{padding-left:36px;max-width:50%}
+  html body #root .cat-hero h1{font-size:44px!important}
+  html body #root .cat-hero p{font-size:15px}
+}
+html body #root .cat-hero{margin:0 0 16px}
+html body #root .cat-hero.is-all img{max-width:64%}
+/* mobile: All page me naam upar, teeno machine neeche */
+@media(max-width:759px){
+  html body #root .cat-hero.is-all{display:block;height:auto}
+  html body #root .cat-hero.is-all .cat-hero__copy{max-width:100%;padding:16px 16px 10px}
+  html body #root .cat-hero.is-all img{position:static;display:block;width:100%;max-width:100%;height:auto;-webkit-mask-image:none;mask-image:none}
+  html body #root .cat-hero.is-all{display:flex;flex-direction:column;align-items:stretch}
+  html body #root .cat-hero.is-all .cat-hero__copy{order:-1}
+}
+
+/* ---------- Card ki spec line: HP / weight / feature, hamesha ek line ---------- */
+html body #root .ihg-card .ihg-specs{display:block;width:100%;min-width:0;container-type:inline-size}
+html body #root .ihg-card .ihg-specs .ihg-weight{display:inline-block;max-width:100%;box-sizing:border-box;margin:0!important;padding:3px 7px!important;line-height:1.6;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;font-size:11px!important;font-size:clamp(7.5px,calc((100cqw - 15px) / (var(--n) * .56)),11.5px)!important}
+@media(max-width:380px){
+  /* chhote phone: pill ka background hata kar poori chaudai text ko */
+  html body #root .ihg-card .ihg-specs .ihg-weight{padding:2px 0!important;background:none!important;letter-spacing:-.2px;font-size:clamp(7px,calc((100cqw - 1px) / (var(--n) * .58)),10px)!important}
+}
+
+/* ---------- Home: Easy Returns card (products ke neeche) ---------- */
+html body #root .ihg-return{display:flex;align-items:center;gap:14px;margin:12px 0 14px;padding:14px 16px;border:1px solid #cfe3d6;border-radius:18px;background:linear-gradient(110deg,#e9f4ec,#fffdf8 70%);box-shadow:0 6px 16px rgba(16,41,31,.06)}
+html body #root .ihg-return__ico{flex:none;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#14503a;color:#fff;font-size:22px;font-weight:700}
+html body #root .ihg-return b{display:block;font-size:15px;color:#10291f}
+html body #root .ihg-return p{margin:2px 0 0;font-size:12.5px;line-height:1.55;color:#45564d}
+html body #root .ihg-return__tag{display:none;flex:none;margin-left:auto;padding:6px 14px;border-radius:999px;background:#fff;border:1px solid #bcd6c4;color:#14503a;font-size:12px;font-weight:700;white-space:nowrap}
+@media(min-width:760px){html body #root .ihg-return{margin:16px 0 20px;padding:18px 24px}html body #root .ihg-return p{font-size:14px}html body #root .ihg-return__tag{display:block}}
+
+/* Easy Returns: Free Maintenance line */
+html body #root .ihg-return__perk{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:4px 11px 4px 6px;border-radius:999px;background:#14503a;color:#fff;font-size:12px;font-weight:700;line-height:1.3}
+html body #root .ihg-return__perk i{font-style:normal;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#fff;color:#14503a;font-size:10px}
+@media(min-width:760px){html body #root .ihg-return__perk{font-size:13px}}
+
+/* Trust strip: 5 items */
+html body #root .ihg-trust{grid-template-columns:repeat(4,1fr)}
+html body #root .ihg-trust li{flex-direction:column;text-align:center;gap:4px;padding:4px 2px;font-size:.62rem}
+@media(min-width:640px){html body #root .ihg-trust li{flex-direction:row;text-align:left;gap:10px;font-size:.85rem}}
+@media(min-width:640px) and (max-width:900px){html body #root .ihg-trust li{flex-direction:column;text-align:center;gap:4px;font-size:.78rem}}
