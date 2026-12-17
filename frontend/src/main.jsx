@@ -472,6 +472,43 @@ const PRODUCT_STORAGE_KEY = "fitrent_products_v6";
 const DELETED_PRODUCT_STORAGE_KEY = "fitrent_deleted_products_v1";
 const ADMIN_STORAGE_KEY = "fitrent_admin";
 const OFFER_STORAGE_KEY = "fitrent_offer";
+const CUSTOMER_LOCATION_STORAGE_KEY = "fitrent_customer_location";
+const DEFAULT_OFFER_LOCATIONS = [
+  "Delhi",
+  "Gurugram",
+  "Faridabad",
+  "Ghaziabad",
+  "Noida"
+];
+const OFFER_LOCATION_ALIASES = {
+  "gurugram (haryana)":"Gurugram",
+  "faridabad (haryana)":"Faridabad",
+  "ghaziabad (uttar pradesh)":"Ghaziabad",
+  "noida (uttar pradesh)":"Noida"
+};
+function normalizeOfferLocation(name) {
+  const clean=String(name||"").trim();
+  return OFFER_LOCATION_ALIASES[clean.toLowerCase()]||clean;
+}
+// GST rate by delivery location: 0% in Gurugram and Faridabad, 18% everywhere else.
+const GST_FREE_LOCATIONS=["gurugram","faridabad"];
+function getGstRate(location) {
+  return GST_FREE_LOCATIONS.includes(normalizeOfferLocation(location).toLowerCase())?0:18;
+}
+function getOfferLocations(offer) {
+  const list=Array.isArray(offer&&offer.locations)?offer.locations.map(x=>String(x||"").trim()).filter(Boolean):[];
+  return list.length?[...new Set(list)]:DEFAULT_OFFER_LOCATIONS;
+}
+function normalizeOfferData(data) {
+  const locations=getOfferLocations(data);
+  const locationOffers={};
+  Object.entries(data.locationOffers||{}).forEach(([name,value])=>{
+    const normalized=normalizeOfferLocation(name);
+    const discount=Number(value);
+    if(locations.includes(normalized)&&discount>0&&locationOffers[normalized]===undefined) locationOffers[normalized]=discount;
+  });
+  return {...data,category:data.category||"All Equipment",locations,locationOffers};
+}
 const RETURN_POLICY_STORAGE_KEY = "fitrent_return_policy";
 // Backend sync — live API on Render (so a change on one device shows on all devices)
 // Localhost (npm run dev) talks to the local backend, so local admin changes
@@ -570,15 +607,16 @@ const ADMIN_CANCEL_TEMPLATE_ID = "template_1l8aze4";  // cancelled order alert -
 const escHtml=t=>String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 function buildLoginBlock(acc){
   if(!acc||acc.status!=="created") return "";
-  return '<div style="margin-top:20px;background:#fff8e6;border:1px solid #f5d98b;border-radius:12px;padding:16px 18px;font-family:Arial,Helvetica,sans-serif;">'
-    +'<div style="font-size:15px;font-weight:bold;color:#7a4a00;">Your login details</div>'
-    +'<div style="font-size:13px;color:#4b5563;line-height:1.6;margin:6px 0 12px;">We created an account for you. Use these details to login and track your rental under My Rentals.</div>'
-    +'<table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;">'
-    +'<tr><td style="padding:6px 0;color:#6b7280;">Login ID</td><td style="padding:6px 0;text-align:right;color:#111827;font-weight:bold;">'+escHtml(acc.email)+'</td></tr>'
-    +'<tr><td style="padding:6px 0;color:#6b7280;">Password</td><td style="padding:6px 0;text-align:right;color:#111827;font-weight:bold;">'+escHtml(acc.password)+'</td></tr>'
-    +'</table>'
-    +'<div style="font-size:12px;color:#6b7280;margin-top:8px;">Please keep these details safe.</div>'
-    +'</div>';
+  const box='display:block;background:#ffffff;border:1px dashed #f59e0b;border-radius:10px;padding:10px 14px;';
+  return '<div style="padding:22px 28px 0;font-family:Arial,Helvetica,sans-serif;">'
+    +'<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:14px;padding:18px 20px;">'
+    +'<div style="font-size:17px;font-weight:bold;color:#92400e;">&#128273; Your login details</div>'
+    +'<div style="font-size:13px;color:#6b7280;line-height:1.6;margin:8px 0 12px;">We created an account for you. Use these details to login and track your rental under My Rentals.</div>'
+    +'<div style="'+box+'"><div style="font-size:11px;letter-spacing:1px;color:#a16207;font-weight:bold;">LOGIN ID</div><div style="font-size:16px;font-weight:bold;color:#111827;margin-top:3px;word-break:break-all;">'+escHtml(acc.email)+'</div></div>'
+    +'<div style="'+box+'margin-top:10px;"><div style="font-size:11px;letter-spacing:1px;color:#a16207;font-weight:bold;">PASSWORD</div><div style="font-size:17px;font-weight:bold;color:#111827;margin-top:3px;">'+escHtml(acc.password)+'</div></div>'
+    +'<div style="text-align:center;margin-top:16px;"><a href="https://inhousegym.in" style="display:inline-block;background:#e31b23;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold;padding:12px 26px;border-radius:8px;">Login &amp; Track My Rental</a></div>'
+    +'<div style="font-size:12px;color:#9ca3af;line-height:1.6;margin-top:12px;text-align:center;">Forgot your password? Use &ldquo;Forgot password&rdquo; on the login page to reset it anytime.</div>'
+    +'</div></div>';
 }
 
 async function sendOrderEmails(o) {
@@ -654,6 +692,7 @@ async function sendDeliveryDetails(d) {
     latitude: d.latitude || "Not shared",
     longitude: d.longitude || "Not shared",
     location_accuracy: d.location_accuracy || "Not shared",
+    location_address: d.location_address || "Not available",
     landmark: d.landmark,
     day_pref: d.day_pref,
     time_slot: d.time_slot,
@@ -820,7 +859,7 @@ function Logo() {
   return <div className="logo"><img src="/assets/inhousegym-logo.png" alt="InHouseGym"/></div>;
 }
 
-function Header({page, setPage, setShopCategory, cartCount, user, setShowAuth, setShowCart, onLogout, onNavigate, products = []}) {
+function Header({page, setPage, setShopCategory, cartCount, user, setShowAuth, setShowCart, onLogout, onNavigate, products = [], location="", onChooseLocation}) {
   const [mobile,setMobile]=useState(false);
   const [accountOpen,setAccountOpen]=useState(false);
   const accountRef = useRef(null);
@@ -847,10 +886,10 @@ useEffect(() => {
       <button className="mobile-menu" type="button" aria-label={mobile ? "Close menu" : "Open menu"} aria-expanded={mobile} onClick={()=>setMobile(!mobile)}><Icon name={mobile?"close":"menu"}/></button>
       <button className="logo-btn" onClick={()=>{(onNavigate||setPage)("home")}}><Logo/></button>
       <nav className={mobile?"nav open":"nav"}>
-        {[['home','Home'],['how','How It Works'],['about','About'],['contact','Contact Us']].map(([id,label])=><button key={id} className={page===id?"active":""} onClick={()=>{(onNavigate||setPage)(id);setMobile(false)}}>{label}</button>)}
+        {[['home','Home'],['how','How It Works'],['faq','FAQs'],['about','About'],['contact','Contact Us']].map(([id,label])=><button key={id} className={page===id?"active":""} onClick={()=>{(onNavigate||setPage)(id);setMobile(false)}}>{label}</button>)}
       <div className="mobile-category-links">
   <div className="mobile-category-title">
-    SHOP BY CATEGORY
+    RENT BY CATEGORY
   </div>
 
   <button onClick={()=>{
@@ -876,6 +915,7 @@ useEffect(() => {
 </div>
       </nav>
       <div className="header-actions">
+        <button className="location-trigger" type="button" onClick={onChooseLocation} aria-label={`Delivery location: ${location||"choose location"}`}><Icon name="pin" size={17}/><span>{location||"Location"}</span></button>
         <button className="icon-btn cart-btn" onClick={()=>setShowCart(true)}><Icon name="cart"/>{cartCount>0&&<em>{cartCount}</em>}</button>
         <div className="account-menu-wrap" ref={accountRef}>
           <button className={user?"avatar-btn":"account-trigger"} onClick={()=>setAccountOpen(v=>!v)} aria-label="Account"><span>{user ? (user.name?.[0]?.toUpperCase()||"U") : <Icon name="user" size={18}/>}</span></button>
@@ -899,13 +939,12 @@ useEffect(() => {
     </div>
   </header>;
 }
-// One equipment's final discount %: if the admin set an individual %
-// for that equipment, that applies; otherwise the category/global offer.
-// The individual % only applies when the offer is ON (enabled); 0/empty = no individual %.
-function getProductDiscount(p, offer) {
+// A location-wide discount applies to all products at that location; otherwise
+// the existing category/global offer is used.
+function getProductDiscount(p, offer, location = "") {
   if (!isOfferLive(offer)) return 0;
-  const individual = Number(offer.productOffers?.[p.id] || 0);
-  if (individual > 0) return individual;
+  const locationDiscount = Number(offer.locationOffers?.[location] || 0);
+  if (locationDiscount > 0) return locationDiscount;
   return (offer.category === "All Equipment" || offer.category === p.category)
     ? Number(offer.discount || 0)
     : 0;
@@ -940,7 +979,7 @@ const stockRank=p=>STOCK_RANK[getStock(p).key]??0;
 const sortByStock=list=>[...list].sort((a,b)=>stockRank(a)-stockRank(b));
 
 // ---- Shareable links: har page / category / product ka apna address ----
-const PAGE_PATHS={home:"/",how:"/how-it-works",about:"/about",contact:"/contact"};
+const PAGE_PATHS={home:"/",how:"/how-it-works",faq:"/faq",about:"/about",contact:"/contact"};
 const slugOf=t=>String(t||"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"");
 function pathFor(page,category,selected){
   if(selected&&selected.id) return "/product/"+encodeURIComponent(selected.id);
@@ -1017,15 +1056,116 @@ function SpecLine({p}){
   return text ? <div className="ihg-specs" style={{"--n":Math.max(text.length,28)}}><span className="ihg-weight" title={text}>{text}</span></div> : null;
 }
 
-function ProductCard({p,onView,onAdd,offer,viewOnly}) {
+// Small flat illustrations for the delivery-location sheet (original artwork)
+function CityArt({name}) {
+  const g="#14503a",b="#e6d6a8",m="#bfe3cd",w="#fffdf8";
+  const s={Delhi:<>
+      <circle cx="12" cy="36" r="5" fill={m}/><circle cx="52" cy="36" r="5" fill={m}/>
+      <rect x="14" y="14" width="36" height="5" fill={b} stroke={g} strokeWidth="1.5"/>
+      <path d="M17 19h30v25H17z" fill={b} stroke={g} strokeWidth="1.5"/>
+      <path d="M26 44V31a6 6 0 0 1 12 0v13z" fill={w} stroke={g} strokeWidth="1.5"/>
+      <path d="M12 44h40" stroke={g} strokeWidth="2" strokeLinecap="round"/></>,
+    Gurugram:<>
+      <rect x="8" y="22" width="14" height="22" fill={m} stroke={g} strokeWidth="1.5"/>
+      <rect x="24" y="8" width="16" height="36" fill={b} stroke={g} strokeWidth="1.5"/>
+      <rect x="42" y="18" width="14" height="26" fill={m} stroke={g} strokeWidth="1.5"/>
+      <path d="M28 14h8M28 20h8M28 26h8M28 32h8M12 28h6M12 34h6M46 24h6M46 30h6" stroke={g} strokeWidth="1.5" strokeLinecap="round"/>
+      <path d="M4 44h56" stroke={g} strokeWidth="2" strokeLinecap="round"/></>,
+    Faridabad:<>
+      <circle cx="32" cy="14" r="6" fill="#f2c14e" stroke={g} strokeWidth="1.5"/>
+      <path d="M8 30h48v14H8z" fill={b} stroke={g} strokeWidth="1.5"/>
+      <path d="M8 36q6-4 12 0t12 0 12 0 12 0" fill="none" stroke="#2f7d5b" strokeWidth="2"/>
+      <path d="M8 41q6-4 12 0t12 0 12 0 12 0" fill="none" stroke="#2f7d5b" strokeWidth="2"/>
+      <circle cx="12" cy="24" r="6" fill={m} stroke={g} strokeWidth="1.5"/><circle cx="52" cy="24" r="6" fill={m} stroke={g} strokeWidth="1.5"/></>,
+    Ghaziabad:<>
+      <path d="M26 44V20h12v24z" fill={b} stroke={g} strokeWidth="1.5"/>
+      <path d="M26 20q6-14 12 0z" fill={m} stroke={g} strokeWidth="1.5"/><path d="M32 6v6" stroke={g} strokeWidth="1.5"/>
+      <path d="M10 44V30h16v14zM38 44V30h16v14z" fill={b} stroke={g} strokeWidth="1.5"/>
+      <path d="M10 30q8-10 16 0zM38 30q8-10 16 0z" fill={m} stroke={g} strokeWidth="1.5"/>
+      <path d="M30 44v-8h4v8" fill={w} stroke={g} strokeWidth="1.5"/><path d="M6 44h52" stroke={g} strokeWidth="2" strokeLinecap="round"/></>,
+    Noida:<>
+      <rect x="6" y="14" width="12" height="30" fill={m} stroke={g} strokeWidth="1.5"/>
+      <rect x="20" y="22" width="10" height="22" fill={b} stroke={g} strokeWidth="1.5"/>
+      <path d="M34 44V30h22v14z" fill={b} stroke={g} strokeWidth="1.5"/><path d="M38 30q7-14 14 0z" fill={m} stroke={g} strokeWidth="1.5"/>
+      <path d="M10 20h4M10 26h4M10 32h4M24 28h2M24 34h2M24 40h2" stroke={g} strokeWidth="1.5" strokeLinecap="round"/>
+      <path d="M4 44h56" stroke={g} strokeWidth="2" strokeLinecap="round"/></>};
+  const generic=<><rect x="8" y="24" width="14" height="20" fill={m} stroke={g} strokeWidth="1.5"/><rect x="24" y="12" width="16" height="32" fill={b} stroke={g} strokeWidth="1.5"/><rect x="42" y="20" width="14" height="24" fill={m} stroke={g} strokeWidth="1.5"/><path d="M28 18h8M28 24h8M28 30h8M12 30h6M46 28h6M4 44h56" stroke={g} strokeWidth="1.5" strokeLinecap="round"/></>;
+  return <svg className="lp-art" viewBox="0 0 64 48" width="64" height="48" aria-hidden="true">{s[name]||generic}</svg>;
+}
+function DeliveryTruckArt({className="lp-truck"}) {
+  const g="#14503a";
+  return <svg className={className} viewBox="0 0 170 120" width="170" height="120" aria-hidden="true">
+    <circle cx="104" cy="66" r="50" fill="#e1f2e7"/>
+    <path d="M150 14l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z" fill="#f2c14e"/>
+    <path d="M34 34l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" fill="#f2c14e"/>
+    <path d="M14 112h22l-3 -12H17z" fill="#e6d6a8" stroke={g} strokeWidth="2" strokeLinejoin="round"/>
+    <path d="M25 100c-8-4-10-14-6-20 6 2 9 10 6 20zM25 100c8-5 12-13 9-21-6 3-10 11-9 21zM25 100c-1-9 0-16 3-22" fill="#7fb897" stroke={g} strokeWidth="2" strokeLinejoin="round"/>
+    <path d="M44 66h-18M40 76H22M46 86H30" stroke="#8dbfa1" strokeWidth="3" strokeLinecap="round"/>
+    <rect x="52" y="52" width="64" height="42" rx="5" fill="#fffdf8" stroke={g} strokeWidth="2.5"/>
+    <path d="M116 62h20l14 14v18h-34z" fill="#fffdf8" stroke={g} strokeWidth="2.5" strokeLinejoin="round"/>
+    <path d="M122 66h11l9 10h-20z" fill="#bfe3cd" stroke={g} strokeWidth="2"/>
+    <circle cx="84" cy="73" r="11" fill="#e6f3ea" stroke={g} strokeWidth="2"/>
+    <path d="M78 73h12M79.5 69v8M88.5 69v8" stroke={g} strokeWidth="2.4" strokeLinecap="round"/>
+    <rect x="86" y="38" width="24" height="14" rx="2" fill="#e6d6a8" stroke={g} strokeWidth="2.2"/><path d="M86 45h24" stroke={g} strokeWidth="1.6"/>
+    <circle cx="66" cy="42" r="8.5" fill="#2f7d5b" stroke={g} strokeWidth="2.2"/>
+    <path d="M61 36c0-9 10-9 10 0" fill="none" stroke={g} strokeWidth="2.6" strokeLinecap="round"/>
+    <path d="M96 32l12-14" stroke={g} strokeWidth="3" strokeLinecap="round"/>
+    <rect x="100" y="12" width="6" height="14" rx="2" transform="rotate(40 103 19)" fill="#2f7d5b" stroke={g} strokeWidth="2"/>
+    <rect x="112" y="20" width="6" height="14" rx="2" transform="rotate(40 115 27)" fill="#2f7d5b" stroke={g} strokeWidth="2"/>
+    <circle cx="70" cy="96" r="9" fill={g}/><circle cx="70" cy="96" r="3.5" fill="#fffdf8"/>
+    <circle cx="134" cy="96" r="9" fill={g}/><circle cx="134" cy="96" r="3.5" fill="#fffdf8"/>
+  </svg>;
+}
+
+// Customer-facing list: every location with its discount %.
+function LocationOfferList({offer,location,onChange}) {
+  if(!isOfferLive(offer)) return null;
+  const def=Number(offer.discount||0);
+  const rows=getOfferLocations(offer).map(name=>({name,pct:Number(offer.locationOffers?.[name]||0)||def})).filter(r=>r.pct>0);
+  if(!rows.length) return null;
+  const mine=rows.find(r=>r.name===location);
+  return <section className="lo-sec" aria-label="Location-wise offers">
+    <div className="lo-head">
+      <div><span className="home-v2-kicker">LOCATION OFFERS</span><h2>Offers by location</h2></div>
+      <button type="button" className="lo-change" onClick={onChange}>{"\uD83D\uDCCD"} {location||"Select location"} {"\u00B7"} Change</button>
+    </div>
+    {mine
+      ? <div className="lo-mine">{"\uD83C\uDF89"} <b>{mine.pct}% OFF</b> on all equipment in {mine.name}. Applied automatically.</div>
+      : <div className="lo-none">{location?`No offer in ${location} right now.`:"Select your location to get your offer."}</div>}
+    <ul className="lo-list">{rows.map(r=><li key={r.name} className={"lo-item"+(mine&&mine.name===r.name?" me":"")}>
+      <span className="lo-name">{"\uD83D\uDCCD"} {r.name}{mine&&mine.name===r.name&&<em>Your location</em>}</span>
+      <strong>{r.pct}% OFF</strong>
+    </li>)}</ul>
+    {offer.end&&<div className="lo-end">{"\u23F0"} Offer ends {formatOfferEnd(offer.end)}</div>}
+  </section>;
+}
+
+function ProductLocationOffers({p,offer,location,basePrice}) {
+  if(!isOfferLive(offer)) return null;
+  const rows=getOfferLocations(offer).map(name=>({name,pct:getProductDiscount(p,offer,name)})).filter(r=>r.pct>0);
+  if(!rows.length) return null;
+  return <div className="lo-detail">
+    <b>Offers by location</b>
+    <ul>{rows.map(r=>{const me=r.name===location;return <li key={r.name} className={me?"me":""}>
+      <span>{"\uD83D\uDCCD"} {r.name}{me&&<em>You</em>}</span><span className="lo-pct">{r.pct}% OFF</span><strong>{money(Math.round(basePrice*(100-r.pct)/100))}</strong>
+    </li>;})}</ul>
+  </div>;
+}
+
+function ProductCard({p,onView,onAdd,offer,location="",viewOnly}) {
   const open=()=>onView(p);
   const stock=getStock(p);
-  const rentalBase=Number(p.price3Month || p.price*3);
-  const discountPct=getProductDiscount(p, offer);
+  const rentalPackageBase=Number(p.price3Month)||Number(p.price)*3;
+  // Card shows the MAIN monthly price set in Admin ("1 Month Price"):
+  //   no offer  -> that price,   offer live -> struck = main price, big = main price minus discount
+  // Now based on the 3-month package (same as the product page default): per-month = package / 3
+  const rentalBase=Math.round(rentalPackageBase/3);
+  const discountPct=getProductDiscount(p, offer, location);
   const offerApplies=discountPct>0;
-  const rentalPrice=offerApplies
-    ? Math.round(rentalBase*(100-discountPct)/100)
-    : rentalBase;
+  const rentalPackagePrice=offerApplies
+    ? Math.round(rentalPackageBase*(100-discountPct)/100)
+    : rentalPackageBase;   // 3-month package price: still used for Add to Cart
+  const rentalPrice=Math.round(rentalPackagePrice/3);
   const reviews=Number(p.reviews)||0;
   const chipIcon={in_stock:"check",coming_soon:"calendar",returning:"clock",out_of_stock:"x"}[stock.key]||"check";
   return <article className="ihg-card" onClick={open}>
@@ -1039,13 +1179,13 @@ function ProductCard({p,onView,onAdd,offer,viewOnly}) {
     <div className="ihg-price">
       {offerApplies && <del>{money(rentalBase)}</del>}
       <strong>{money(rentalPrice)}</strong>
-      <small>/ 3 months</small>
+      <small>/ month</small>
       {offerApplies && <span className="ihg-off">{discountPct}% OFF</span>}
     </div>
     {viewOnly || !stock.canRent ? (
       <button type="button" className={`ihg-btn ${stock.key==="out_of_stock"?"ihg-btn--muted":"ihg-btn--primary"}`} onClick={e=>{e.stopPropagation();open()}}>View Details</button>
     ) : (
-      <button type="button" className="ihg-btn ihg-btn--primary" onClick={e=>{e.stopPropagation();onAdd({...p,rentalPrice},3,1)}}>Add to Cart</button>
+      <button type="button" className="ihg-btn ihg-btn--primary" onClick={e=>{e.stopPropagation();onAdd({...p,rentalPrice:rentalPackagePrice,rentalBasePrice:rentalPackageBase},3,1)}}>Add to Cart</button>
     )}
   </article>;
 }
@@ -1275,7 +1415,7 @@ const CAT_HEADERS={
   "All":{photo:CAT_PHOTO_ALL,text:"All our fitness equipment on rent, in one place."}
 };
 
-function CategoryShop({products,offer,onView,onAdd,initialCategory,syncKey=0,onCategoryChange,onOpen,id="shop-categories"}) {
+function CategoryShop({products,offer,location="",onView,onAdd,initialCategory,syncKey=0,onCategoryChange,onOpen,id="shop-categories"}) {
   const start=(initialCategory==="All Equipment"||initialCategory==="All") ? "All" : (initialCategory||null);
   const [sel,setSel]=useState(start);
   const [weight,setWeight]=useState("all");
@@ -1301,7 +1441,7 @@ function CategoryShop({products,offer,onView,onAdd,initialCategory,syncKey=0,onC
 
   return <section className="ihg-shop" id={id} aria-labelledby={`${id}-title`}>
     <div className="ihg-shop__head">
-      <h2 className="ihg-shop__title" id={`${id}-title`}>Shop by Category</h2>
+      <h2 className="ihg-shop__title" id={`${id}-title`}>Rent by Category</h2>
       <button type="button" className="ihg-viewall" onClick={()=>pick("All")}>View All <IhgIcon name="arrow"/></button>
     </div>
     <ul className="ihg-tiles" style={{"--ihg-tiles":tiles.length}}>
@@ -1319,7 +1459,7 @@ function CategoryShop({products,offer,onView,onAdd,initialCategory,syncKey=0,onC
 
     {list.length===0
       ? <p className="ihg-empty">No equipment here yet. Try another category.</p>
-      : <ul className="ihg-grid">{shown.map(p=><li key={p.id}><ProductCard p={p} onView={onView} onAdd={onAdd} offer={offer} viewOnly/></li>)}</ul>}
+      : <ul className="ihg-grid">{shown.map(p=><li key={p.id}><ProductCard p={p} onView={onView} onAdd={onAdd} offer={offer} location={location} viewOnly/></li>)}</ul>}
 
     {onOpen && list.length>6 && <button type="button" className="ihg-btn ihg-btn--primary ihg-more" onClick={()=>pick(active)}>View All {active} <IhgIcon name="arrow"/></button>}
   </section>;
@@ -1403,7 +1543,7 @@ function TrustStrip() {
 }
 // ====================================================================================
 
-function Home({setPage,onView,onAdd,onCategory,products,offer,returnPolicy,initialCategory,onCategoryChange}) {
+function Home({setPage,onView,onAdd,onCategory,products,offer,location="",onChangeLocation,returnPolicy,initialCategory,onCategoryChange}) {
   const shopNow=(cat)=>onCategory(cat||"All Equipment");
 
   useEffect(()=>{
@@ -1423,7 +1563,9 @@ function Home({setPage,onView,onAdd,onCategory,products,offer,returnPolicy,initi
 
 
   return <main className="home-v2 ihg-home-main">
-    {isOfferLive(offer) && (() => {
+    {isOfferLive(offer) && Math.max(Number(offer.discount||0),Number(offer.locationOffers?.[location]||0))>0 && (() => {
+      const ribbonPct=Number(offer.locationOffers?.[location]||0)||Number(offer.discount||0);
+      const ribbonLoc=Number(offer.locationOffers?.[location]||0)>0;
       const theme = getOfferTheme(offer.title);
       const offerName = String(offer.title || "SPECIAL SALE").trim().toUpperCase();
       const offerScope = offer.category === "All Equipment" ? "ALL EQUIPMENT" : String(offer.category || "").toUpperCase();
@@ -1437,9 +1579,9 @@ function Home({setPage,onView,onAdd,onCategory,products,offer,returnPolicy,initi
       <span className="offer-ribbon-text">
         <b>{offerName}</b>
         <i aria-hidden="true">•</i>
-        <strong>FLAT {Number(offer.discount || 0)}% OFF</strong>
+        <strong>FLAT {ribbonPct}% OFF</strong>
         <i aria-hidden="true">•</i>
-        <span>ON {offerScope}</span>
+        <span>ON {ribbonLoc?`ALL EQUIPMENT IN ${String(location).toUpperCase()}`:offerScope}</span>
       </span>
       <span className="offer-ribbon-icon" aria-hidden="true">{theme.icon}</span>
     </span>
@@ -1454,11 +1596,11 @@ function Home({setPage,onView,onAdd,onCategory,products,offer,returnPolicy,initi
       <HomeHero onShop={shopNow}/>
       <TrustStrip/>
       {returnPolicy && returnPolicy.enabled!==false && <aside className="ihg-return" aria-label={returnPolicy.title||"Easy Returns"}>
-        <span className="ihg-return__ico" aria-hidden="true">{"\u21A9"}</span>
-        <div><b>{returnPolicy.title||"Easy Returns"}</b><p>{returnPolicy.message||"Equipment return karne par sirf \u20B9"+(returnPolicy.amount||500)+" handling charges apply honge. No hidden fees."}</p></div>
+        <span className="ihg-return__ico" aria-hidden="true">#</span>
+        <div><b>{returnPolicy.title||"Easy Returns"}</b><p>{returnPolicy.message||"If you Don't like the equipment, return on the day of delivery at no cost."}</p></div>
         <span className="ihg-return__tag">No hidden fees</span>
       </aside>}
-      <CategoryShop products={products} offer={offer} onView={onView} onAdd={onAdd}
+      <CategoryShop products={products} offer={offer} location={location} onView={onView} onAdd={onAdd}
         initialCategory="Treadmills" onOpen={onCategory}/>
     </div>
 
@@ -1494,10 +1636,10 @@ function Home({setPage,onView,onAdd,onCategory,products,offer,returnPolicy,initi
   </main>;
 }
 
-function Shop({onView,onAdd,onCategoryChange,onHome,initialCategory="All Equipment",products,offer}) {
+function Shop({onView,onAdd,onCategoryChange,onHome,initialCategory="All Equipment",products,offer,location=""}) {
   return <main className="ihg-page">
     <button type="button" className="ihg-back-home" onClick={onHome}>← Back to Home</button>
-    <CategoryShop products={products} offer={offer} onView={onView} onAdd={onAdd}
+    <CategoryShop products={products} offer={offer} location={location} onView={onView} onAdd={onAdd}
       initialCategory={initialCategory} onCategoryChange={onCategoryChange}/>
   </main>;
 }
@@ -1546,8 +1688,9 @@ function ProductReviews({p}) {
   </div>;
 }
 
-function ProductDetail({p,onBack,onAdd,onRentNow,offer}) {
+function ProductDetail({p,onBack,onAdd,onRentNow,offer,location=""}) {
   const [duration,setDuration] = useState(3);
+  useEffect(()=>{setDuration(3);},[p&&p.id]);
   const [qty,setQty] = useState(1);
   const [activeTab,setActiveTab] = useState("description");
   const [activeGalleryImage,setActiveGalleryImage] = useState(p.image);
@@ -1596,11 +1739,21 @@ function ProductDetail({p,onBack,onAdd,onRentNow,offer}) {
       ? Number(p.price3Month || p.price * 3)
       : Number(p.price6Month || p.price * 6);
 
-  const discountPct = getProductDiscount(p, offer);
+  const discountPct = getProductDiscount(p, offer, location);
+  const gstRate = getGstRate(location);
+  // Price of a package BEFORE the offer (shown cut/struck-through when an offer is on)
+  const baseOf = (m) => m === 1 ? Number(p.price) : m === 3 ? Number(p.price3Month || p.price * 3) : Number(p.price6Month || p.price * 6);
 
   const pricePerRental = discountPct > 0
       ? Math.round(baseRentalPrice * (100 - discountPct) / 100)
       : baseRentalPrice;
+  const monthlyBasePrice=Math.round(baseRentalPrice/duration);
+  const monthlyPrice=Math.round(pricePerRental/duration);
+
+  const durPrice = (m) => {
+    const b = m === 1 ? Number(p.price) : m === 3 ? Number(p.price3Month || p.price * 3) : Number(p.price6Month || p.price * 6);
+    return discountPct > 0 ? Math.round(b * (100 - discountPct) / 100) : b;
+  };
 
   const decreaseQty = () => setQty(q => Math.max(1, q - 1));
   const increaseQty = () => setQty(q => q + 1);
@@ -1611,7 +1764,8 @@ function ProductDetail({p,onBack,onAdd,onRentNow,offer}) {
     ...p,
     selectedDuration: duration,
     rentalMonths: duration,
-    rentalPrice: pricePerRental
+    rentalPrice: pricePerRental,
+    rentalBasePrice: baseRentalPrice
   };
 
   const handleAdd = () => {
@@ -1704,17 +1858,15 @@ function ProductDetail({p,onBack,onAdd,onRentNow,offer}) {
 
             {discountPct > 0 && (
               <span className="detail-original-price">
-                {money(baseRentalPrice)}
+                {money(monthlyBasePrice)}
               </span>
             )}
 
             <strong className="detail-final-price">
-              {money(pricePerRental)}
+              {money(monthlyPrice)}
             </strong>
 
-            <small>
-              / {duration} month{duration === 1 ? "" : "s"}
-            </small>
+            <small>/ month</small>
 
             {discountPct > 0 && (
                 <span className="offer-badge offer-badge-small">
@@ -1724,15 +1876,19 @@ function ProductDetail({p,onBack,onAdd,onRentNow,offer}) {
 
           </div>
 
+          <div style={{marginTop:"4px",fontSize:"12px",color:"#687773"}}>
+            Package total: <b style={{color:"#14503a",fontSize:"15px",fontWeight:800}}>{money(pricePerRental)}</b>{discountPct > 0 && <s style={{opacity:.55,marginLeft:"6px",fontSize:"12px"}}>{money(baseRentalPrice)}</s>} for {duration} month{duration===1?"":"s"}
+          </div>
+
           {/* GST LINES */}
           <div className="detail-gst-box">
             <div className="detail-gst-incl">
-              <span>Including GST (18%)</span>
-              <b>{money(Math.round(pricePerRental * 1.18))}</b>
+              <span>Including GST ({gstRate}%) / month</span>
+              <b>{money(Math.round(monthlyPrice * (1 + gstRate / 100)))}</b>
             </div>
             <div className="detail-gst-excl">
-              <span>Excluding GST</span>
-              <span>{money(pricePerRental)}</span>
+              <span>Excluding GST / month</span>
+              <span>{money(monthlyPrice)}</span>
             </div>
             {discountPct > 0 && offer?.end && (
               <div className="gst-timer">⏰ Hurry! Offer ends {formatOfferEnd(offer.end)} (<OfferCountdown end={offer.end} /> left)</div>
@@ -1786,21 +1942,33 @@ function ProductDetail({p,onBack,onAdd,onRentNow,offer}) {
               className={duration === 1 ? "chosen" : ""}
               onClick={() => setDuration(1)}
             >
-              1 Month
+              <span className="dur-t">1 Month</span>
+              <span className="dur-p">{money(durPrice(1))}</span>
+              {discountPct > 0 && <span className="dur-old">{money(baseOf(1))}</span>}
+              {durPrice(1) < durPrice(1)*1 && <span className="dur-save">Save {money(durPrice(1)*1-durPrice(1))}</span>}
+              {duration === 1 && <i className="dur-tick" aria-hidden="true">{"\u2713"}</i>}
             </button>
 
             <button
               className={duration === 3 ? "chosen" : ""}
               onClick={() => setDuration(3)}
             >
-              3 Months
+              <span className="dur-t">3 Months</span>
+              <span className="dur-p">{money(durPrice(3))}</span>
+              {discountPct > 0 && <span className="dur-old">{money(baseOf(3))}</span>}
+              {durPrice(3) < durPrice(1)*3 && <span className="dur-save">Save {money(durPrice(1)*3-durPrice(3))}</span>}
+              {duration === 3 && <i className="dur-tick" aria-hidden="true">{"\u2713"}</i>}
             </button>
 
             <button
               className={duration === 6 ? "chosen" : ""}
               onClick={() => setDuration(6)}
             >
-              6 Months
+              <span className="dur-t">6 Months</span>
+              <span className="dur-p">{money(durPrice(6))}</span>
+              {discountPct > 0 && <span className="dur-old">{money(baseOf(6))}</span>}
+              {durPrice(6) < durPrice(1)*6 && <span className="dur-save">Save {money(durPrice(1)*6-durPrice(6))}</span>}
+              {duration === 6 && <i className="dur-tick" aria-hidden="true">{"\u2713"}</i>}
             </button>
 
           </div>
@@ -2313,7 +2481,9 @@ const DELIVERY_ICONS = {
   truck:'<rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>',
   lock:'<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>',
   close:'<path d="M18 6L6 18M6 6l12 12"/>',
-  send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>'
+  send:'<path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  map:'<path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4z"/><path d="M8 2v16M16 6v16"/>'
 };
 function DIcon({name,size=18}) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{__html:DELIVERY_ICONS[name]||""}}/>;
@@ -2337,12 +2507,130 @@ function DCard({icon,title,sub,children}) {
   </section>;
 }
 
+// ---------- Delivery location helpers (search + map pin) ----------
+let _lfP=null;
+function loadLeaflet(){
+  if(typeof window==="undefined") return Promise.reject();
+  if(window.L&&window.L.map) return Promise.resolve(window.L);
+  if(_lfP) return _lfP;
+  _lfP=new Promise((res,rej)=>{
+    const css=document.createElement("link");css.rel="stylesheet";css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(css);
+    const sc=document.createElement("script");sc.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+    sc.onload=()=>window.L?res(window.L):rej();sc.onerror=()=>{_lfP=null;rej();};
+    document.head.appendChild(sc);
+  });
+  return _lfP;
+}
+async function geoSearch(q){
+  const r=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&countrycodes=in&accept-language=en&q="+encodeURIComponent(q));
+  if(!r.ok) throw new Error("search");
+  return r.json();
+}
+async function geoReverse(lat,lng){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=en&lat=${lat}&lon=${lng}`);
+    const j=await r.json();return j.display_name||"";
+  }catch(e){return "";}
+}
+
+function AddrSearch({onPick}) {
+  const [q,setQ]=useState("");
+  const [res,setRes]=useState([]);
+  const [busy,setBusy]=useState(false);
+  const [msg,setMsg]=useState("");
+  useEffect(()=>{
+    const t=q.trim();
+    if(t.length<3){setRes([]);setMsg("");setBusy(false);return;}
+    setBusy(true);setMsg("");
+    let dead=false;
+    const id=setTimeout(async()=>{
+      try{
+        const r=await geoSearch(t);
+        if(dead) return;
+        setRes(r);setMsg(r.length?"":"No address found. Try adding area or city name.");
+      }catch(e){if(!dead){setRes([]);setMsg("Search is not working right now. Please use Current Location or Pick on Map.");}}
+      if(!dead) setBusy(false);
+    },550);
+    return()=>{dead=true;clearTimeout(id);};
+  },[q]);
+  return <div className="ddf-search">
+    <div className="ddf-sbox"><DIcon name="search" size={18}/><input className="ddf-in" value={q} onChange={e=>setQ(e.target.value)} placeholder="Search area, society or street" autoComplete="off"/>{busy&&<div className="ddf-spin ddf-spin-sm"/>}</div>
+    {msg&&<div className="ddf-smsg">{msg}</div>}
+    {res.length>0&&<ul className="ddf-sres">{res.map(r=><li key={r.place_id}><button type="button" onClick={()=>onPick({lat:(+r.lat).toFixed(6),lng:(+r.lon).toFixed(6),acc:0,src:"search",addr:r.display_name})}><DIcon name="pin" size={16}/><span>{r.display_name}</span></button></li>)}</ul>}
+  </div>;
+}
+
+function MapPicker({start,onConfirm}) {
+  const box=useRef(null);
+  const mapRef=useRef(null);
+  const [ready,setReady]=useState(false);
+  const [fail,setFail]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [satOn,setSatOn]=useState(false);
+  useEffect(()=>{
+    let dead=false;
+    loadLeaflet().then(L=>{
+      if(dead||!box.current) return;
+      const c=start?[+start.lat,+start.lng]:[28.4595,77.0266];
+      const m=L.map(box.current,{zoomControl:true,attributionControl:true,zoomSnap:1}).setView(c,start?16:12);
+      const mk=(url,sub,att,nat)=>L.tileLayer(url,{maxZoom:19,maxNativeZoom:nat||19,subdomains:sub||"",keepBuffer:4,updateWhenIdle:false,attribution:att});
+      const streets=[
+        mk("https://tile.openstreetmap.org/{z}/{x}/{y}.png","abc","&copy; OpenStreetMap",19),
+        mk("https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png","abc","&copy; OpenStreetMap, HOT",19),
+        mk("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}","","Tiles &copy; Esri",15)
+      ];
+      const sat=mk("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}","","Tiles &copy; Esri",17);
+      let idx=0,errs=0;streets[0].addTo(m);m._lay={streets,sat,idx:0,cur:"street"};
+      streets.forEach((ly,i)=>{
+        ly.on("tileload",()=>{if(i===m._lay.idx) errs=0;});
+        ly.on("tileerror",()=>{if(m._lay.cur==="street"&&i===m._lay.idx&&++errs>=5&&m._lay.idx<streets.length-1){m.removeLayer(streets[m._lay.idx]);m._lay.idx++;errs=0;streets[m._lay.idx].addTo(m);}});
+      });
+      if(window.ResizeObserver){const ro=new ResizeObserver(()=>m.invalidateSize());ro.observe(box.current);m._ro=ro;}
+      mapRef.current=m;setReady(true);
+      [150,500,1200].forEach(t=>setTimeout(()=>{try{m.invalidateSize()}catch(e){}},t));
+    }).catch(()=>{if(!dead) setFail(true);});
+    return()=>{dead=true;if(mapRef.current){try{mapRef.current._ro&&mapRef.current._ro.disconnect();}catch(e){}mapRef.current.remove();mapRef.current=null;}};
+  },[]);
+  const here=()=>{
+    if(!navigator.geolocation||!mapRef.current) return;
+    navigator.geolocation.getCurrentPosition(p=>mapRef.current&&mapRef.current.setView([p.coords.latitude,p.coords.longitude],18),()=>{},{enableHighAccuracy:true,timeout:12000});
+  };
+  const toggleSat=()=>{
+    const m=mapRef.current;if(!m||!m._lay) return;
+    const L2=m._lay,cur=L2.cur==="street"?L2.streets[L2.idx]:L2.sat,to=L2.cur==="street"?"sat":"street";
+    m.removeLayer(cur);(to==="sat"?L2.sat:L2.streets[L2.idx]).addTo(m);L2.cur=to;setSatOn(to==="sat");
+  };
+  const confirm=async()=>{
+    const m=mapRef.current;if(!m) return;
+    const c=m.getCenter();setSaving(true);
+    const lat=c.lat.toFixed(6),lng=c.lng.toFixed(6);
+    const addr=await geoReverse(lat,lng);
+    setSaving(false);
+    onConfirm({lat,lng,acc:0,src:"map",addr});
+  };
+  if(fail) return <div className="ddf-err" style={{marginBottom:0}}>Map could not load. Please check your internet, or use Current Location / Search Address.</div>;
+  return <div>
+    <div className="ddf-mapwrap">
+      <div ref={box} className="ddf-map"/>
+      {!ready&&<div className="ddf-maploading"><div className="ddf-spin"/>Loading map...</div>}
+      {ready&&<div className="ddf-mappin" aria-hidden="true"><svg width="38" height="38" viewBox="0 0 24 24" fill="#14503a" stroke="#fff" strokeWidth="1.5"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0116 0z"/><circle cx="12" cy="10" r="3" fill="#fff" stroke="none"/></svg></div>}
+      {ready&&<button type="button" className="ddf-maphere ddf-mapsat" onClick={toggleSat}><DIcon name="map" size={16}/> {satOn?"Map":"Satellite"}</button>}
+      {ready&&<button type="button" className="ddf-maphere" onClick={here}><DIcon name="locate" size={16}/> My location</button>}
+    </div>
+    <div className="ddf-hint" style={{marginTop:"8px"}}><span>Need a change? Move the map so the pin sits on your exact delivery spot, then confirm.</span></div>
+    <button type="button" className="ddf-confirm" onClick={confirm} disabled={!ready||saving}>{saving?"Saving...":"Confirm this location"}</button>
+  </div>;
+}
+
 function DeliveryDetailsForm({orderNo,info,initial,onSaved,onDone,preBook}) {
   const ini=initial||{};
   const editing=!!initial;
   const [loc,setLoc]=useState(ini.loc||null);
   const [locState,setLocState]=useState(ini.loc?"ok":"idle"); // idle | loading | ok | error
   const [locMsg,setLocMsg]=useState("");
+  const [locMode,setLocMode]=useState("gps"); // gps | search | map
+  const [changing,setChanging]=useState(false);
+  const [searchPick,setSearchPick]=useState(null);
   const [landmark,setLandmark]=useState(ini.landmark||"");
   const [dayPref,setDayPref]=useState(ini.dayPref||"Any day");
   const [slot,setSlot]=useState(ini.slot||"Anytime");
@@ -2360,8 +2648,10 @@ function DeliveryDetailsForm({orderNo,info,initial,onSaved,onDone,preBook}) {
     navigator.geolocation.getCurrentPosition(
       pos=>{
         const c=pos.coords;
-        setLoc({lat:c.latitude.toFixed(6),lng:c.longitude.toFixed(6),acc:Math.round(c.accuracy)});
-        setLocState("ok");
+        const lat=c.latitude.toFixed(6),lng=c.longitude.toFixed(6);
+        setLoc({lat,lng,acc:Math.round(c.accuracy),src:"gps",addr:""});
+        setLocState("ok");setChanging(false);
+        geoReverse(lat,lng).then(a=>{if(a) setLoc(l=>l&&l.lat===lat?{...l,addr:a}:l);});
       },
       e=>{
         setLocState("error");
@@ -2370,6 +2660,9 @@ function DeliveryDetailsForm({orderNo,info,initial,onSaved,onDone,preBook}) {
       {enableHighAccuracy:true,timeout:15000,maximumAge:0}
     );
   };
+
+  const pickLoc=(l)=>{setLoc(l);setLocState("ok");setChanging(false);setLocMsg("");setSearchPick(null);};
+  const locSrc=loc?(loc.src||"gps"):"gps";
 
   const submit=async()=>{
     setErr("");
@@ -2385,7 +2678,8 @@ function DeliveryDetailsForm({orderNo,info,initial,onSaved,onDone,preBook}) {
       location_link:loc?`https://www.google.com/maps?q=${loc.lat},${loc.lng}`:"Not shared",
       latitude:loc?loc.lat:"Not shared",
       longitude:loc?loc.lng:"Not shared",
-      location_accuracy:loc?`about ${loc.acc} m`:"Not shared",
+      location_accuracy:loc?(locSrc==="gps"?`about ${loc.acc} m (GPS)`:locSrc==="search"?"Searched address":"Pin placed on map"):"Not shared",
+      location_address:loc&&loc.addr?loc.addr:"Not available",
       landmark:landmark.trim()||"Not provided",
       day_pref:dayPref,
       time_slot:slot,
@@ -2415,18 +2709,33 @@ function DeliveryDetailsForm({orderNo,info,initial,onSaved,onDone,preBook}) {
 
   return <>
     <div className="ddf-scroll">
-      <DCard icon="pin" title="Delivery location" sub="Tap the button while you are at the delivery address.">
-        {locState==="ok"&&loc
+      <DCard icon="pin" title="Delivery location" sub="Choose how you want to share your delivery spot.">
+        {locState==="ok"&&loc&&!changing
           ? <div className="ddf-locok">
               <DIcon name="check" size={22}/>
-              <div style={{flex:1}}><b>Location captured</b><span>Accuracy about {loc.acc} m {"\u00B7"} <a href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`} target="_blank" rel="noopener noreferrer">View on map</a></span></div>
-              <button type="button" className="ddf-link" onClick={getLocation}>Refresh</button>
+              <div style={{flex:1,minWidth:0}}><b>Location saved</b>{loc.addr&&<span className="ddf-addr">{loc.addr}</span>}<span>{locSrc==="gps"?`GPS accuracy about ${loc.acc} m`:locSrc==="search"?"Selected from search":"Pin placed on map"} {"\u00B7"} <a href={`https://www.google.com/maps?q=${loc.lat},${loc.lng}`} target="_blank" rel="noopener noreferrer">View on map</a></span></div>
+              <button type="button" className="ddf-link" onClick={()=>setChanging(true)}>Change</button>
             </div>
-          : <button type="button" className="ddf-loc" onClick={getLocation} disabled={locState==="loading"}>
-              {locState==="loading"?<div className="ddf-spin"/>:<DIcon name="locate" size={22}/>}
-              <div><b>{locState==="loading"?"Getting your location...":"Use my current location"}</b><span>{locState==="loading"?"Please allow location access if your browser asks":"We will pin your exact spot on the map"}</span></div>
-            </button>}
-        {locState==="error"&&<div className="ddf-err" style={{marginTop:"10px",marginBottom:0}}>{locMsg}</div>}
+          : <>
+            <div className="ddf-tabs" role="tablist">
+              {[["gps","locate","Current Location"],["search","search","Search Address"],["map","map","Pick on Map"]].map(([k,ic,t])=><button type="button" role="tab" aria-selected={locMode===k} key={k} className={"ddf-tab"+(locMode===k?" on":"")} onClick={()=>setLocMode(k)}><DIcon name={ic} size={20}/><span>{t}</span></button>)}
+            </div>
+            {locMode==="gps"&&<>
+              <button type="button" className="ddf-loc" onClick={getLocation} disabled={locState==="loading"}>
+                {locState==="loading"?<div className="ddf-spin"/>:<DIcon name="locate" size={22}/>}
+                <em className="ddf-rec">Recommended</em><div><b>{locState==="loading"?"Getting your location...":"Use my current location"}</b><span>{locState==="loading"?"Please allow location access if your browser asks":"Tap this while you are at the delivery address"}</span></div>
+              </button>
+              {locState==="error"&&<div className="ddf-err" style={{marginTop:"10px",marginBottom:0}}>{locMsg}</div>}
+            </>}
+            {locMode==="search"&&(searchPick
+              ? <div>
+                  <div className="ddf-picked"><DIcon name="pin" size={16}/><span>{searchPick.addr}</span><button type="button" className="ddf-link" onClick={()=>setSearchPick(null)}>Search again</button></div>
+                  <MapPicker key={searchPick.lat+","+searchPick.lng} start={searchPick} onConfirm={pickLoc}/>
+                </div>
+              : <AddrSearch onPick={setSearchPick}/>)}
+            {locMode==="map"&&<MapPicker start={loc} onConfirm={pickLoc}/>}
+            {changing&&<button type="button" className="ddf-link" style={{marginTop:"10px"}} onClick={()=>setChanging(false)}>Cancel, keep saved location</button>}
+          </>}
         <label className="ddf-lbl">Landmark near your address</label>
         <input className="ddf-in" value={landmark} onChange={e=>setLandmark(e.target.value)} maxLength={120} placeholder="e.g. Near City Mall, opposite Gate 2"/>
         <div className="ddf-hint"><span style={{marginTop:"1px",flex:"none"}}><DIcon name="lock" size={12}/></span><span>Your location is used only to deliver your order.</span></div>
@@ -2487,13 +2796,15 @@ function DeliveryModalShell({orderNo,info,subtitle,onClose,onSaved}) {
     <div className="ddf-overlay" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
       <style>{DELIVERY_CSS}</style>
       <div className="ddf-modal" role="dialog" aria-modal="true" aria-label="Delivery details">
+        <span className="ddf-handle" aria-hidden="true"/>
         <div className="ddf-head">
           <button type="button" className="ddf-x" onClick={onClose} aria-label="Close"><DIcon name="close" size={18}/></button>
-          <div className="ddf-kicker">{pb.pre?"PRE-BOOK \u00B7 DELIVERY DETAILS":"DELIVERY DETAILS"}</div>
+          <div className="ddf-kicker"><DIcon name="pin" size={14}/> {pb.pre?"PRE-BOOK \u00B7 DELIVERY DETAILS":"DELIVERY DETAILS"}</div>
           <h2>{initial?"Update your delivery details":"Where and when should we deliver?"}</h2>
           <p>{pb.clean?pb.clean+". ":""}{initial?"Your last saved details are filled in. Change anything and send the latest version.":"Share your location and timing so our team can plan a smooth delivery."}</p>
           {orderNo?<span className="ddf-pill">Order #{orderNo}</span>:null}
           {pb.pre&&<span className="ddf-pill ddf-prepill">PRE-BOOK {"\u00B7"} {preBookWhen(pb.date)}</span>}
+          <DeliveryTruckArt className="ddf-truck"/>
         </div>
         <DeliveryDetailsForm orderNo={orderNo} preBook={pb.pre?preBookWhen(pb.date):""} info={info} initial={initial} onSaved={onSaved} onDone={onClose}/>
       </div>
@@ -2545,8 +2856,10 @@ function OrderSuccess({orderNo,info,onRentals,onHome,syncFailed}) {
   // Payment breakdown (falls back to calculating it if a value is missing)
   const rentAmt=Number(info&&info.rent)||items.reduce((t,it)=>t+(Number(it.price)||0),0);
   const discAmt=Number(info&&info.discount)||0;
-  const gstAmt=Number(info&&info.gst)>0?Number(info.gst):Math.round(Math.max(0,rentAmt-discAmt)*18/100);
-  const totalAmt=Number(info&&info.total)||(Math.max(0,rentAmt-discAmt)+gstAmt);
+  const gstRate=info&&info.gstRate!=null?Number(info.gstRate):18;
+  const hasTotal=Number(info&&info.total)>0;
+  const gstAmt=hasTotal?(Number(info.gst)||0):Math.round(Math.max(0,rentAmt-discAmt)*gstRate/100);
+  const totalAmt=hasTotal?Number(info.total):(Math.max(0,rentAmt-discAmt)+gstAmt);
   return <div className="modal-backdrop"><div className={"order-success-card os-card"+(preItems.length?" os-pre":"")}>
     <div className="os-hero">
     <div className="confetti-wrap">{Array.from({length:18}).map((_,i)=><span key={i} className="confetti-piece" style={{left:`${(i*53)%100}%`,animationDelay:`${(i%9)*0.18}s`,background:colors[i%colors.length]}}/>)}</div>
@@ -2587,7 +2900,7 @@ function OrderSuccess({orderNo,info,onRentals,onHome,syncFailed}) {
       {info&&info.address&&<div className="os-row"><span>Delivery address</span><span>{info.address}</span></div>}
       <div className="os-row"><span>Rent Amount</span><span>{money(rentAmt)}</span></div>
       {discAmt>0&&<div className="os-row os-disc"><span>Coupon Discount{info&&info.coupon?` (${info.coupon})`:""}</span><span>{"\u2212"} {money(discAmt)}</span></div>}
-      <div className="os-row"><span>GST (18%)</span><span>+ {money(gstAmt)}</span></div>
+      <div className="os-row"><span>GST ({gstRate}%)</span><span>+ {money(gstAmt)}</span></div>
       <div className="os-total"><span>Total Amount (incl. GST)</span><span>{money(totalAmt)}</span></div>
     </div>}
 
@@ -2624,7 +2937,7 @@ function OrderSuccess({orderNo,info,onRentals,onHome,syncFailed}) {
   </div></div>;
 }
 
-function Checkout({items,onClose,onSuccess,user}) {
+function Checkout({items,onClose,onSuccess,user,location=""}) {
   const [step,setStep]=useState(1);
   const [form,setForm]=useState({name:"",phone:"",email:user?.email||"",address:"",city:"",pin:"",aadhaar:"",pan:"",aadhaarFile:null,panFile:null,aadhaarFileName:"",panFileName:""});
   const total=items.reduce((s,i)=>s+Number(i.rentalPrice||i.price)*i.qty,0);
@@ -2655,7 +2968,8 @@ function Checkout({items,onClose,onSuccess,user}) {
   const applyDisabled=!typedCode||couponIsApplied;
   const discountAmount=coupon?Math.min(coupon.discount,total):0;
   const afterDiscount=Math.max(0,total-discountAmount);
-  const gstAmount=Math.round(afterDiscount*18/100);
+  const gstRate=getGstRate(location);
+  const gstAmount=Math.round(afterDiscount*gstRate/100);
   const grandTotal=afterDiscount+gstAmount;
   const set=(k,v)=>setForm({...form,[k]:v});
   const readDocument=(key,fileKey,nameKey,file)=>{
@@ -2706,7 +3020,7 @@ function Checkout({items,onClose,onSuccess,user}) {
         <div style={{display:"grid",gap:"4px",fontSize:"13px",color:"#444",minWidth:"230px"}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>Rent Amount</span><span>{money(total)}</span></div>
           {coupon&&<div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>Coupon Discount ({coupon.code})</span><span style={{color:"#16a34a",fontWeight:600}}>{money(discountAmount)}</span></div>}
-          <div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>GST (18%)</span><span>+ {money(gstAmount)}</span></div>
+          <div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>GST ({gstRate}%)</span><span>+ {money(gstAmount)}</span></div>
           <div style={{display:"flex",justifyContent:"space-between",gap:"20px",alignItems:"baseline",borderTop:"1px solid #ddd",paddingTop:"6px"}}><span style={{color:"#222",fontWeight:"600"}}>Total Amount</span><strong style={{color:"#16a34a",fontSize:"17px"}}>{money(grandTotal)}</strong></div>
           <div style={{marginTop:"4px",display:"inline-flex",alignItems:"center",gap:"6px",background:"#e7f6ec",color:"#15803d",border:"1px solid #bbf7d0",borderRadius:"999px",padding:"4px 10px",fontSize:"12px",fontWeight:"600",width:"fit-content"}}>🚚 Free delivery in NCR </div>
         </div>
@@ -2722,7 +3036,7 @@ function Checkout({items,onClose,onSuccess,user}) {
 
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())){alert("Please enter a valid email address.");return;}
 
-  onSuccess({...form,email:form.email.trim().toLowerCase(),rentTotal:total,gstAmount:gstAmount,totalAmount:grandTotal,couponCode:coupon?coupon.code:"",couponDiscount:discountAmount});
+  onSuccess({...form,email:form.email.trim().toLowerCase(),rentTotal:total,gstAmount:gstAmount,gstRate:gstRate,totalAmount:grandTotal,couponCode:coupon?coupon.code:"",couponDiscount:discountAmount});
 }}>Confirm Order (Cash on Delivery) <Icon name="arrow" size={17}/></button>
 
     </div>
@@ -2730,12 +3044,16 @@ function Checkout({items,onClose,onSuccess,user}) {
 }
 
 function RentalDetailsModal({r,onClose,onCancel,onDelivery}) {
+  const [manage,setManage]=useState(false);
+  const manageRef=useRef(null);
+  useEffect(()=>{ if(manage&&manageRef.current) setTimeout(()=>manageRef.current&&manageRef.current.scrollIntoView({behavior:"smooth",block:"nearest"}),60); },[manage]);
   // Show the price WITH GST: checkout saves totalAmount/gstAmount on the order.
   // For old orders that do not have these, calculate it (18% GST on the rent).
   const itemRent=Math.round(Number(r.rentalPrice||r.price||0)*(r.qty||1));
   const rentTotal=Number(r.rentTotal)>0?Number(r.rentTotal):itemRent;
-  const gstAmount=Number(r.gstAmount)>0?Number(r.gstAmount):Math.round(rentTotal*18/100);
-  const totalWithGst=Number(r.totalAmount)>0?Number(r.totalAmount):rentTotal+gstAmount;
+  const hasSavedTotal=Number(r.totalAmount)>0;
+  const gstAmount=hasSavedTotal?(Number(r.gstAmount)||0):Math.round(rentTotal*18/100);
+  const totalWithGst=hasSavedTotal?Number(r.totalAmount):rentTotal+gstAmount;
   const couponDiscount=Number(r.couponDiscount)||0;
   const dp=getDeliveryPrefs(r.order);
   return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
@@ -2760,9 +3078,14 @@ function RentalDetailsModal({r,onClose,onCancel,onDelivery}) {
               {dp.landmark?`Landmark: ${dp.landmark}`:"No landmark added"}{dp.loc?" \u00B7 Live location shared":""}
             </div>
           : <div style={{color:"#6b7280",lineHeight:1.6,marginTop:"4px"}}>Not shared yet. Tell us where and when you want the delivery.</div>}
-        <button type="button" className="outline-btn" style={{marginTop:"8px"}} onClick={()=>onDelivery(r)}>{dp?"Update Delivery Details":"Add Delivery Details"}</button>
       </div>}
-      {r.status!=='Cancelled' && <button className="cancel-rental-btn" onClick={()=>onCancel(r)}>Cancel Rental</button>}
+      {r.status!=='Cancelled' && <div className="rm-wrap">
+        <button type="button" className={"rm-toggle"+(manage?" open":"")} aria-expanded={manage} onClick={()=>setManage(v=>!v)}>Modify Rental <i aria-hidden="true">{"\u25BE"}</i></button>
+        {manage&&<div className="rm-panel" ref={manageRef}>
+          {onDelivery&&<button type="button" className="rm-opt" onClick={()=>onDelivery(r)}>{dp?"Update Delivery Details":"Add Delivery Details"}</button>}
+          <button type="button" className="rm-opt rm-danger" onClick={()=>onCancel(r)}>Cancel Rental</button>
+        </div>}
+      </div>}
     </div>
   </div>;
 }
@@ -2830,11 +3153,93 @@ function Rentals({user,setPage,onLogout}) {
       {rentals.filter(r=>r.status!=="Cancelled").length===0 ? <div className="empty rentals-empty"><div>🏋️</div><h2>No rentals yet</h2><p>Your active and completed rentals will appear here.</p><button className="dark-btn" onClick={()=>setPage("shop")}>Browse Equipment</button></div> :
       <div className="rental-list">{rentals.filter(r=>r.status!=="Cancelled").map((r,idx)=><div className="rental-card" key={`${r.id||"r"}-${r._id||""}-${r.name||""}-${idx}`}>
         <img src={r.image} alt={r.name}/>
-        <div><span className={`status ${r.status==='Cancelled'?'cancelled':''}`}>{r.status||"Active"}</span><h3><PreName name={r.name}/></h3><p>{money(Math.round(Number(r.rentalPrice||r.price||0)*(r.qty||1)*118/100))} · {r.duration||r.rentalMonths||3} month rental · Qty {r.qty||1} · Incl. GST</p><small>Order #{r.order||"—"}</small></div>
-        <div className="rental-card-actions"><button className="outline-btn" onClick={()=>setSelectedRental(r)}>View Details</button>{r.status!=='Cancelled'&&<button className="outline-btn" onClick={()=>setDeliveryRental(r)}>{getDeliveryPrefs(r.order)?"Update Delivery Details":"Add Delivery Details"}</button>}{r.status!=='Cancelled'&&<button className="cancel-inline-btn" onClick={()=>cancelRental(r)}>Cancel Rental</button>}</div>
+        <div><span className={`status ${r.status==='Cancelled'?'cancelled':''}`}>{r.status||"Active"}</span><h3><PreName name={r.name}/></h3><p>{(()=>{const base=(Number(r.rentTotal)||0)-(Number(r.couponDiscount)||0);const mult=Number(r.totalAmount)>0&&base>0?1+(Number(r.gstAmount)||0)/base:1.18;return money(Math.round(Number(r.rentalPrice||r.price||0)*(r.qty||1)*mult));})()} · {r.duration||r.rentalMonths||3} month rental · Qty {r.qty||1} · Incl. GST</p><small>Order #{r.order||"—"}</small></div>
+        <div className="rental-card-actions"><button className="outline-btn" onClick={()=>setSelectedRental(r)}>View Details</button>{r.status!=='Cancelled'&&<button className="outline-btn" onClick={()=>setDeliveryRental(r)}>{getDeliveryPrefs(r.order)?"Update Delivery Details":"Add Delivery Details"}</button>}</div>
       </div>)}</div>}
     </section>
   </div>{selectedRental&&<RentalDetailsModal r={selectedRental} onClose={()=>setSelectedRental(null)} onCancel={cancelRental} onDelivery={x=>{setSelectedRental(null);setDeliveryRental(x);}}/>}{deliveryRental&&<DeliveryDetailsModal r={deliveryRental} user={user} onClose={()=>setDeliveryRental(null)} onSaved={()=>setDeliveryTick(t=>t+1)}/>}</main>;
+}
+
+// ---------- FAQ page + customer questions ----------
+const FAQ_GROUPS=[
+  {id:"renting",label:"Renting",items:[
+    ["How do I rent equipment?","Pick the equipment you like, choose a rental duration (1, 3 or 6 months) and check out. We deliver it to your home."],
+    ["Which rental durations are available?","You can rent for 1, 3 or 6 months. The price for each duration is shown on the product page, so you can pick what suits you."],
+    ["Do I need to pay a security deposit?","No. We keep it simple with zero deposit on rentals."],
+    ["Can I pre-book equipment that is not in stock?","Yes. If an item is Coming Soon or Returning Soon you can Pre-Book it. Your order shows the expected delivery date, and our team confirms it with you on call."]]},
+  {id:"delivery",label:"Delivery & Payment",items:[
+    ["Is delivery free?","Yes, home delivery is free in NCR and we usually deliver within 48 hours."],
+    ["How do I pay?","Cash on Delivery. You pay at your door when the equipment arrives. No advance payment is needed."],
+    ["How do I share my delivery location?","After you place the order, tap Delivery Details. You can use your current location, search an address, or drop a pin on the map."],
+    ["Will I get an order confirmation?","Yes. You get an email with your order number and details right after you order."]]},
+  {id:"returns",label:"Returns",items:[
+    ["How do I return the equipment?","When your rental ends, simply contact us and our team will arrange the pickup."]]},
+  {id:"care",label:"Care & Support",items:[
+    ["Is maintenance free?","Yes. Free maintenance is included with your rental. If anything stops working, contact us and we will take care of it."],
+    ["How long can I use a treadmill at a time?","Use it for a maximum of 40 minutes per continuous session, then take a 20-minute cooling break. This is the standard guideline for DC motor treadmills to prevent motor and belt overheating."],
+    ["Any power safety tips?","Always switch off and unplug the machine when it is not in use. This protects the motor control board from voltage fluctuations."],
+    ["Is a stabilizer included with treadmills?","Yes, a stabilizer comes free with every treadmill rental."]]}
+];
+
+function FAQPage({user,onHome}) {
+  const [q,setQ]=useState("");
+  const [group,setGroup]=useState("all");
+  const [open,setOpen]=useState("");
+  const [answered,setAnswered]=useState([]);
+  const [form,setForm]=useState({name:(user&&user.name)||"",contact:(user&&(user.phone||user.email))||"",orderNo:"",question:""});
+  const [state,setState]=useState("idle"); // idle | sending | sent | error
+  useEffect(()=>{let live=true;
+    fetch(`${API_URL}/api/questions/public`).then(r=>r.json()).then(d=>{if(live&&Array.isArray(d)) setAnswered(d);}).catch(()=>{});
+    return()=>{live=false};},[]);
+  const needle=q.trim().toLowerCase();
+  const community=answered.map(a=>[a.question,a.answer]);
+  const groups=[...FAQ_GROUPS,...(community.length?[{id:"team",label:"Answered by our team",items:community}]:[])];
+  const shown=groups.filter(g=>group==="all"||g.id===group).map(g=>({...g,items:g.items.filter(([a,b])=>!needle||(a+" "+b).toLowerCase().includes(needle))})).filter(g=>g.items.length);
+  const send=async()=>{
+    if(!form.name.trim()||!form.contact.trim()||form.question.trim().length<5){setState("invalid");return;}
+    setState("sending");
+    try{
+      const res=await fetch(`${API_URL}/api/questions`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:form.name.trim(),contact:form.contact.trim(),email:(user&&user.email)||"",orderNo:form.orderNo.trim(),question:form.question.trim()})});
+      if(!res.ok) throw new Error("send");
+      setState("sent");setForm(f=>({...f,question:"",orderNo:""}));
+    }catch(e){setState("error");}
+  };
+  return <main className="faq-page">
+    <button type="button" className="ihg-back-home faq-back" onClick={onHome}>← Back to Home</button>
+    <section className="faq-hero">
+      <span className="faq-kicker">HELP CENTER</span>
+      <h1>How can we help you?</h1>
+      <p>Find quick answers below. Cannot find yours? Ask us and our team will reply.</p>
+      <div className="faq-search"><DIcon name="search" size={18}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search your question, e.g. delivery, return, deposit" aria-label="Search FAQs"/></div>
+    </section>
+    <div className="faq-chips" role="tablist">
+      {[{id:"all",label:"All"},...groups.map(g=>({id:g.id,label:g.label}))].map(g=><button type="button" key={g.id} className={"faq-chip"+(group===g.id?" on":"")} onClick={()=>setGroup(g.id)}>{g.label}</button>)}
+    </div>
+    <div className="faq-list">
+      {shown.length===0&&<div className="faq-empty"><b>No matching question found</b><span>Try different words, or ask us below.</span></div>}
+      {shown.map(g=><section key={g.id} className="faq-group">
+        <h2>{g.label}</h2>
+        {g.items.map(([a,b],i)=>{const key=g.id+i;const on=open===key;return <div key={key} className={"faq-item"+(on?" open":"")}>
+          <button type="button" className="faq-q" aria-expanded={on} onClick={()=>setOpen(on?"":key)}><span>{a}</span><i aria-hidden="true">{on?"\u2212":"+"}</i></button>
+          {on&&<div className="faq-a">{b}</div>}
+        </div>})}
+      </section>)}
+    </div>
+    <section className="faq-ask" id="ask">
+      <div className="faq-ask-head"><h2>Still have a question?</h2><p>Send it to our team. We will get back to you on call, WhatsApp or email.</p></div>
+      {state==="sent"?<div className="faq-sent"><b>Thank you! Your question has been sent.</b><span>Our team will contact you soon.</span><button type="button" className="faq-btn" onClick={()=>setState("idle")}>Ask another question</button></div>:<div className="faq-form">
+        <div className="faq-row">
+          <label>Your name *<input value={form.name} onChange={e=>setForm({...form,name:e.target.value})} placeholder="Full name" maxLength={60}/></label>
+          <label>Phone or email *<input value={form.contact} onChange={e=>setForm({...form,contact:e.target.value})} placeholder="10 digit mobile or email" maxLength={80}/></label>
+        </div>
+        <label>Order number (optional)<input value={form.orderNo} onChange={e=>setForm({...form,orderNo:e.target.value})} placeholder="e.g. 10085" maxLength={20}/></label>
+        <label>Your question *<textarea rows="4" value={form.question} onChange={e=>setForm({...form,question:e.target.value})} placeholder="Type your question or feedback here" maxLength={800}/></label>
+        {state==="invalid"&&<div className="faq-err">Please fill your name, phone or email, and your question.</div>}
+        {state==="error"&&<div className="faq-err">Sorry, we could not send it right now. Please try again, or message us on WhatsApp.</div>}
+        <button type="button" className="faq-btn" onClick={send} disabled={state==="sending"}>{state==="sending"?"Sending...":"Send Question"}</button>
+      </div>}
+    </section>
+  </main>;
 }
 
 function How() {
@@ -3050,6 +3455,101 @@ function openDocument(dataUrl){
   }
 }
 
+function LocationOfferControls({offer,setOffer,selectedLocation,onSelectedLocationChange}) {
+  const locations=getOfferLocations(offer);
+  useEffect(()=>{
+    if(selectedLocation!=="all"&&!locations.includes(selectedLocation)) onSelectedLocationChange("all");
+  },[locations.join("|"),selectedLocation]);
+  const setDiscount=value=>{
+    const n=value===""?0:Math.min(100,Math.max(0,Math.round(Number(value))));
+    setOffer(current=>{
+      if(selectedLocation==="all") return {...current,discount:n};
+      const locationOffers={...(current.locationOffers||{})};
+      if(!n) delete locationOffers[selectedLocation]; else locationOffers[selectedLocation]=n;
+      return {...current,locations:getOfferLocations(current),locationOffers};
+    });
+  };
+  const val=selectedLocation==="all"?offer.discount:offer.locationOffers?.[selectedLocation];
+  return <>
+    <label>
+      Discount applies to
+      <select value={selectedLocation} onChange={event=>onSelectedLocationChange(event.target.value)}>
+        <option value="all">All locations</option>
+        {locations.map(location=><option key={location} value={location}>{location}</option>)}
+      </select>
+    </label>
+    <label>
+      Discount (%)
+      <input type="number" inputMode="numeric" min="0" max="100" step="1" value={val?val:""} onChange={event=>setDiscount(event.target.value)} placeholder={selectedLocation==="all"?"0":String(offer.discount||0)}/>
+    </label>
+  </>;
+}
+
+// Small add / remove list of delivery locations
+function LocationChips({offer,setOffer}) {
+  const [name,setName]=useState("");
+  const [err,setErr]=useState("");
+  const locations=getOfferLocations(offer);
+  const add=()=>{
+    const clean=name.trim().replace(/\s+/g," ");
+    if(!clean){setErr("Type a location first.");return;}
+    const pretty=clean.replace(/\b\w/g,ch=>ch.toUpperCase());
+    if(locations.some(l=>l.toLowerCase()===pretty.toLowerCase())){setErr(pretty+" is already added.");return;}
+    setOffer(cur=>({...cur,locations:[...getOfferLocations(cur),pretty]}));
+    setName("");setErr("");
+  };
+  const remove=loc=>{
+    if(!window.confirm(`Remove ${loc}? Its discount will be removed too.`)) return;
+    setOffer(cur=>{
+      const locationOffers={...(cur.locationOffers||{})};delete locationOffers[loc];
+      return {...cur,locations:getOfferLocations(cur).filter(l=>l!==loc),locationOffers};
+    });
+  };
+  return <div className="lc wide">
+    <span className="lc-t">Locations</span>
+    <div className="lc-row">
+      {locations.map(loc=><span className="lc-chip" key={loc}>{loc}{Number(offer.locationOffers?.[loc]||0)>0&&<b>{offer.locationOffers[loc]}%</b>}<button type="button" onClick={()=>remove(loc)} aria-label={`Remove ${loc}`}>{"\u00D7"}</button></span>)}
+      <span className="lc-add">
+        <input value={name} maxLength={40} onChange={e=>{setName(e.target.value);setErr("")}} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();add();}}} placeholder="Add location" aria-label="New location name"/>
+        <button type="button" onClick={add}>+ Add</button>
+      </span>
+    </div>
+    {err&&<div className="lc-err" role="alert">{err}</div>}
+  </div>;
+}
+
+function EquipmentLocationOfferList({products,offer}) {
+  const locations=getOfferLocations(offer);
+  return <div style={{marginTop:"24px"}}>
+    <span className="admin4-label">ALL EQUIPMENT</span>
+    <h3 style={{margin:"6px 0 4px"}}>Equipment-wise Discount (%)</h3>
+    <p style={{margin:"0 0 14px",color:"#666",fontSize:"14px"}}>
+      A location's discount applies to all equipment in that location. A location with no discount of its own uses the "All Locations" discount.
+    </p>
+    <div style={{overflowX:"auto",border:"1px solid #eee",borderRadius:"10px"}}>
+      <table style={{width:"100%",minWidth:`${380+locations.length*120}px`,borderCollapse:"collapse",fontSize:"13px"}}>
+        <thead><tr style={{background:"#f7f7f4",textAlign:"left"}}>
+          <th style={{padding:"12px",position:"sticky",left:0,background:"#f7f7f4"}}>Equipment</th>
+          <th style={{padding:"12px",whiteSpace:"nowrap"}}>All Locations</th>
+          {locations.map(location=><th key={location} style={{padding:"12px",whiteSpace:"nowrap"}}>{location}</th>)}
+        </tr></thead>
+        <tbody>{products.map(product=>{
+          const defaultRate=offer.category==="All Equipment"||offer.category===product.category?Number(offer.discount||0):0;
+          return <tr key={product.id} style={{borderTop:"1px solid #eee"}}>
+            <td style={{padding:"10px 12px",position:"sticky",left:0,background:"#fff",minWidth:"220px"}}><b>{product.name}</b><small style={{display:"block",color:"#888"}}>{product.category}</small></td>
+            <td style={{padding:"10px 12px",whiteSpace:"nowrap",fontWeight:600,color:defaultRate>0?"#14503a":"#888"}}>{defaultRate}% OFF</td>
+            {locations.map(location=>{
+              const locationRate=Number(offer.locationOffers?.[location]||0);
+              const rate=locationRate>0?locationRate:defaultRate;
+              return <td key={location} style={{padding:"10px 12px",whiteSpace:"nowrap",fontWeight:600,color:rate>0?"#14503a":"#888"}}>{rate}% OFF</td>;
+            })}
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+  </div>;
+}
+
 function AdminDashboard({
   products,
   onSaveProducts,
@@ -3061,6 +3561,7 @@ function AdminDashboard({
   setReturnPolicy
 }) {
   const [section,setSection]=useState("dashboard");
+  const [offerLocationScope,setOfferLocationScope]=useState("all");
   const [editing,setEditing]=useState(null);
   const [,refreshAdminData]=useState(0);
  const emptyForm={
@@ -3412,6 +3913,13 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
   const [serverReviews,setServerReviews]=useState([]);
   const loadReviews=()=>{ fetch(`${API_URL}/api/reviews/all`,{headers:{"x-admin-key":ADMIN_KEY}}).then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setServerReviews(d); }).catch(()=>{}); };
   useEffect(()=>{ if(section==="reviews") loadReviews(); },[section]);
+  const [serverQs,setServerQs]=useState([]);
+  const [qDraft,setQDraft]=useState({});
+  const loadQs=()=>{ fetch(`${API_URL}/api/questions/all`,{headers:{"x-admin-key":ADMIN_KEY}}).then(r=>r.json()).then(d=>{ if(Array.isArray(d)) setServerQs(d); }).catch(()=>{}); };
+  useEffect(()=>{ loadQs(); },[]);
+  useEffect(()=>{ if(section==="questions") loadQs(); },[section]);
+  const qAnswer=(q,publish)=>{ const a=(qDraft[q._id]!==undefined?qDraft[q._id]:q.answer||"").trim(); if(!a){ alert("Please write an answer first."); return; } fetch(`${API_URL}/api/questions/${q._id}/answer`,{method:"POST",headers:{"Content-Type":"application/json","x-admin-key":ADMIN_KEY},body:JSON.stringify({answer:a,published:publish})}).then(()=>loadQs()).catch(()=>{}); };
+  const qDelete=(q)=>{ if(!window.confirm("Delete this question permanently?")) return; fetch(`${API_URL}/api/questions/${q._id}`,{method:"DELETE",headers:{"x-admin-key":ADMIN_KEY}}).then(()=>loadQs()).catch(()=>{}); };
   const [serverCoupons,setServerCoupons]=useState([]);
   const [cForm,setCForm]=useState({code:"",type:"percent",value:"",expiry:"",minOrder:"",active:true,category:"All Equipment"});
   const [cEditId,setCEditId]=useState("");
@@ -3425,9 +3933,9 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
   const reviewStatus=(id,status)=>{ fetch(`${API_URL}/api/reviews/${id}/status`,{method:"POST",headers:{"Content-Type":"application/json","x-admin-key":ADMIN_KEY},body:JSON.stringify({status})}).then(()=>loadReviews()).catch(()=>{}); };
   const reviewDelete=(id)=>{ if(!window.confirm("Delete this review permanently?")) return; fetch(`${API_URL}/api/reviews/${id}`,{method:"DELETE",headers:{"x-admin-key":ADMIN_KEY}}).then(()=>loadReviews()).catch(()=>{}); };
   const nav=[
-    ["dashboard","Dashboard","⌂"],["products","Products","▦"],["add","Add Equipment","＋"],["orders","Orders / Rentals","▤"],["users","Users","♙"],["reviews","Reviews","★"],["coupons","Coupons","%"],["offers","Festive Offers","🎁"],["return-policy","Return Policy","↩"]
+    ["dashboard","Dashboard","⌂"],["products","Products","▦"],["add","Add Equipment","＋"],["orders","Orders / Rentals","▤"],["users","Users","♙"],["reviews","Reviews","★"],["questions","Customer Questions","?"],["coupons","Coupons","%"],["offers","Festive Offers","🎁"],["return-policy","Return Policy","↩"]
   ];
-  const title=section==="dashboard"?"Dashboard":section==="products"?"Products":section==="add"?(editing?"Edit Equipment":"Add New Equipment"):section==="orders"?"Orders & Rentals":section==="reviews"?"Customer Reviews":section==="coupons"?"Coupons":section==="offers"?"Festive Offers":section==="return-policy"?"Return Policy":"Users";
+  const title=section==="dashboard"?"Dashboard":section==="products"?"Products":section==="add"?(editing?"Edit Equipment":"Add New Equipment"):section==="orders"?"Orders & Rentals":section==="reviews"?"Customer Reviews":section==="questions"?"Customer Questions":section==="coupons"?"Coupons":section==="offers"?"Festive Offers":section==="return-policy"?"Return Policy":"Users";
   return <main className="admin4-app">
     <aside className="admin4-sidebar">
       <div className="admin4-brand"><Logo/><div>ADMINISTRATION</div></div>
@@ -3437,7 +3945,7 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
     </aside>
 
     <section className="admin4-main">
-      <header className="admin4-header"><div><span className="admin4-eyebrow">INHOUSEGYM ADMIN</span><h1>{title}</h1><p>{section==="dashboard"?"Manage your equipment, rentals and customer activity.":section==="products"?"View, edit or remove equipment from your store.":section==="add"?(editing?"Update the equipment details below.":"Fill in the details to add new equipment to your store."):section==="orders"?"Keep track of customer rental activity.":section==="reviews"?"Approve customer reviews before they appear on the website.":section==="return-policy"?"Edit the return handling-charges notice shown on the home page.":"View registered customer accounts."}</p></div><div className="admin4-header-user"><span className="admin4-status-dot"/> <span>Admin</span></div></header>
+      <header className="admin4-header"><div><span className="admin4-eyebrow">INHOUSEGYM ADMIN</span><h1>{title}</h1><p>{section==="dashboard"?"Manage your equipment, rentals and customer activity.":section==="products"?"View, edit or remove equipment from your store.":section==="add"?(editing?"Update the equipment details below.":"Fill in the details to add new equipment to your store."):section==="orders"?"Keep track of customer rental activity.":section==="reviews"?"Approve customer reviews before they appear on the website.":section==="questions"?"Answer questions sent from the FAQ page. Published answers appear on the website.":section==="return-policy"?"Edit the return handling-charges notice shown on the home page.":"View registered customer accounts."}</p></div><div className="admin4-header-user"><span className="admin4-status-dot"/> <span>Admin</span></div></header>
 
       {section==="dashboard"&&<>
         <div className="admin4-stats">
@@ -3501,80 +4009,104 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
   <button className="danger" onClick={()=>remove(p.id)}>Delete</button>
 </div></div>)}</div></section>}
 
-      {section==="add"&&<section className="admin4-form-card"><div className="admin4-form-top"><div><span className="admin4-label">PRODUCT MANAGEMENT</span><h2>{editing?"Edit Equipment":"Add New Equipment"}</h2><p>{editing?"Update the equipment details below. Changes will appear on the customer website.":"Fill in the details to add a new equipment to your store."}</p></div><button className="admin4-close-form" onClick={()=>{reset();setSection("products")}}>×</button></div><form onSubmit={submit} className="admin4-form-layout"><div className="admin4-form-fields"><div className="admin4-field-grid"><label>Product Name<input value={form.name} onChange={e=>update("name",e.target.value)} placeholder="Enter product name" required/></label><label>Category<select value={form.category} onChange={e=>update("category",e.target.value)}>{productCategories.filter(c=>c!=="All").map(c=><option key={c} value={c}>{c}</option>)}<option value="__new__">＋ Add new category…</option></select></label>{form.category==="__new__"&&(<label>New category name<input value={form.newCategory||""} onChange={e=>update("newCategory",e.target.value)} placeholder="e.g. Dumbbells" required/></label>)}<label>
-  1 Month Price (₹)
-  <input
-    type="number"
-    min="0"
-    value={form.price}
-    onChange={e=>update("price",e.target.value)}
-    placeholder="Enter 1 month price"
-    required
-  />
-</label>
+      {section==="add"&&(()=>{
+  const catLabel=form.category==="__new__"?(form.newCategory||"New category"):form.category;
+  const galleryList=(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean);
+  const p1=Number(form.price)||0,p3=Number(form.price3Month)||0,p6=Number(form.price6Month)||0;
+  const checks=[["Product name",!!form.name.trim()],["Category",form.category!=="__new__"||!!(form.newCategory||"").trim()],["1 month price",p1>0],["3 months price",p3>0],["6 months price",p6>0],["Main photo",!!form.image]];
+  const done=checks.filter(c=>c[1]).length;
+  const perM=(t,m)=>t>0?money(Math.round(t/m))+" / month":"";
+  const autoFill=()=>{if(!(p1>0)) return;setForm(f=>({...f,price3Month:String(p1*3),price6Month:String(p1*6)}));};
+  const stockNow=(()=>{const k=form.stockStatus||"in_stock";return {in_stock:["In Stock","ok"],returning:["Returning Soon","warn"],coming_soon:["Coming Soon","warn"],out_of_stock:["Out of Stock","bad"]}[k]||["In Stock","ok"]})();
+  return <section className="admin4-form-card af">
+    <div className="admin4-form-top"><div><span className="admin4-label">PRODUCT MANAGEMENT</span><h2>{editing?"Edit Equipment":"Add New Equipment"}</h2><p>{editing?"Update the details below. Changes appear on the customer website after you save.":"Fill the 5 simple steps below. The live preview shows how customers will see it."}</p></div><button type="button" className="admin4-close-form" onClick={()=>{reset();setSection("products")}}>×</button></div>
+    <form onSubmit={submit} className="af-layout">
+      <div className="af-main">
 
-<label>
-  3 Months Price (₹)
-  <input
-    type="number"
-    min="0"
-    value={form.price3Month}
-    onChange={e=>update("price3Month",e.target.value)}
-    placeholder="Enter 3 month price"
-    required
-  />
-</label>
+        <section className="af-step">
+          <header><i>1</i><div><h3>Basic details</h3><p>Name, category and a short line shown on the product card.</p></div></header>
+          <div className="af-grid">
+            <label className="af-field af-wide"><span>Product name <em>*</em></span><input value={form.name} onChange={e=>update("name",e.target.value)} placeholder="e.g. Pro-200 Treadmill" required/></label>
+            <label className="af-field"><span>Category <em>*</em></span><select value={form.category} onChange={e=>update("category",e.target.value)}>{productCategories.filter(c=>c!=="All").map(c=><option key={c} value={c}>{c}</option>)}<option value="__new__">＋ Add new category…</option></select></label>
+            {form.category==="__new__"&&<label className="af-field"><span>New category name <em>*</em></span><input value={form.newCategory||""} onChange={e=>update("newCategory",e.target.value)} placeholder="e.g. Dumbbells" required/></label>}
+            {form.category==="Treadmills"&&<label className="af-field"><span>Treadmill category</span><select value={form.treadmillTier} onChange={e=>update("treadmillTier",e.target.value)}><option value="premium">Standard Load — Up to 110 kg</option><option value="gold">High Load — Up to 135 kg</option><option value="elite">Max Load — Above 135 kg</option></select></label>}
+            <label className="af-field af-wide"><span>Short info <small>(shown on the card)</small></span><input value={form.meta} onChange={e=>update("meta",e.target.value)} placeholder="e.g. 3.5HP | Auto Incline | Foldable"/><small className="af-hint">Tip: write the motor power first, like 3.5HP, so it shows on the treadmill card.</small></label>
+            <label className="af-field"><span>Max user weight (kg)</span><input type="number" min="0" value={form.maxWeight} onChange={e=>update("maxWeight",e.target.value)} placeholder="e.g. 100"/></label>
+            <label className="af-field"><span>Rating <small>(out of 5)</small></span><input type="number" min="0" max="5" step="0.1" value={form.rating} onChange={e=>update("rating",e.target.value)} placeholder="4.7"/></label>
+            <label className="af-field"><span>Number of reviews</span><input type="number" min="0" value={form.reviews} onChange={e=>update("reviews",e.target.value)} placeholder="0"/></label>
+          </div>
+        </section>
 
-<label>
-  6 Months Price (₹)
-  <input
-    type="number"
-    min="0"
-    value={form.price6Month}
-    onChange={e=>update("price6Month",e.target.value)}
-    placeholder="Enter 6 month price"
-    required
-  />
-</label><label>Max User Weight (kg)<input type="number" min="0" value={form.maxWeight} onChange={e=>update("maxWeight",e.target.value)} placeholder="e.g. 100"/></label>{form.category === "Treadmills" && (
-  <label>
-    Treadmill Category
-    <select
-      value={form.treadmillTier}
-      onChange={e=>update("treadmillTier",e.target.value)}
-    >
-     <option value="premium">Standard Load — Up to 110 kg</option>
-<option value="gold">High Load — Up to 135 kg</option>
-<option value="elite">Max Load — Above 135 kg</option>
-    </select>
-  </label>
-)}<label>Rating (out of 5)<input type="number" min="0" max="5" step="0.1" value={form.rating} onChange={e=>update("rating",e.target.value)} placeholder="4.7"/></label><label>Reviews<input type="number" min="0" value={form.reviews} onChange={e=>update("reviews",e.target.value)} placeholder="0"/></label><label className="wide">Short Info<input value={form.meta} onChange={e=>update("meta",e.target.value)} placeholder="Motorized | Premium"/></label><label className="wide">Image URL<input value={form.image} onChange={e=>update("image",e.target.value)} placeholder="https://..." required/></label><label className="wide">Add Main Photo from Device — Phone / Laptop<input type="file" accept="image/*" onChange={addMainImageFile}/><small>As soon as you select a photo, the Image URL above will be replaced with it and a preview will appear on the side. The URL option will keep working as before.</small></label>
+        <section className="af-step">
+          <header><i>2</i><div><h3>Rental price</h3><p>Enter the total rent for each duration. Customers see the 1 month price on the card.</p></div><button type="button" className="af-link" onClick={autoFill} disabled={!(p1>0)} title="3 months = price x 3, 6 months = price x 6">Auto-fill 3 &amp; 6 months</button></header>
+          <div className="af-prices">
+            <label className="af-price"><b>1 Month</b><div className="af-money"><span>₹</span><input type="number" min="0" value={form.price} onChange={e=>update("price",e.target.value)} placeholder="0" required/></div><small>{perM(p1,1)||"Monthly rent"}</small></label>
+            <label className="af-price"><b>3 Months</b><div className="af-money"><span>₹</span><input type="number" min="0" value={form.price3Month} onChange={e=>update("price3Month",e.target.value)} placeholder="0" required/></div><small>{perM(p3,3)||"Total for 3 months"}</small></label>
+            <label className="af-price"><b>6 Months</b><div className="af-money"><span>₹</span><input type="number" min="0" value={form.price6Month} onChange={e=>update("price6Month",e.target.value)} placeholder="0" required/></div><small>{perM(p6,6)||"Total for 6 months"}</small></label>
+          </div>
+          {p1>0&&p3>0&&p3<p1*3&&<div className="af-note ok">Customers save {money(p1*3-p3)} on the 3 month plan. A "Save" tag will show on the product page.</div>}
+        </section>
 
-      <label className="wide admin4-checkbox">
-  <input
-    type="checkbox"
-    checked={form.popular === true}
-    onChange={e=>update("popular",e.target.checked)}
-  />
-  <span>⭐ Show this equipment in Popular Equipment on Home Page</span>
-</label>
-<label className="wide admin4-checkbox">
-  <input
-    type="checkbox"
-    checked={form.enabled !== false}
-    onChange={e=>update("enabled",e.target.checked)}
-  />
-  <span>Show this equipment to users</span>
-</label>
-<div className="wide">
-  <StockSwitches name={form.name||"new equipment"} status={form.stockStatus} date={form.availableFrom}
-    onChange={(stockStatus,availableFrom)=>setForm(f=>({...f,stockStatus,availableFrom}))}/>
-</div>
-<label className="wide">Gallery Images (one image per line — these will appear as side thumbnails on the detail page, add as many as you want)
-<textarea value={form.imagesText} onChange={e=>update("imagesText",e.target.value)} placeholder={"https://example.com/photo-1.jpg\nhttps://example.com/photo-2.jpg"}/></label><label className="wide">Add Photos from Device — Phone / Laptop
-<input type="file" accept="image/*" multiple onChange={addGalleryFiles}/><small>As soon as you select a photo, it will be added to the Gallery box above. In the preview below, click the × to remove any photo — the removal will only take effect on the website after you click Save Changes.
-</small></label>{(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean).length>0&&(<div className="wide" style={{display:"flex",gap:"10px",flexWrap:"wrap",alignItems:"flex-start"}}>{(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean).map((src,i)=>(<span key={i} style={{position:"relative",display:"inline-block"}}><img src={src} alt="" style={{width:"56px",height:"56px",objectFit:"cover",borderRadius:"8px",border:"1px solid #eee",display:"block"}}/><button type="button" aria-label="Remove photo" onClick={()=>{const lines=(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean);lines.splice(i,1);update("imagesText",lines.join("\n"));}} style={{position:"absolute",top:"-7px",right:"-7px",width:"20px",height:"20px",borderRadius:"50%",background:"#e11d2e",color:"#fff",border:"none",cursor:"pointer",fontSize:"13px",lineHeight:"20px",padding:0}}>×</button></span>))}</div>)}<label className="wide">Description<textarea value={form.description} onChange={e=>update("description",e.target.value)} placeholder="Enter product description"/></label><label className="wide">Description Points (one point per line — these will appear as bullet points in the Description tab)
-<textarea value={form.detailsText} onChange={e=>update("detailsText",e.target.value)} placeholder={"Motor: 2.5 HP Continuous\nSpeed: Up to 16 Km/hr\nQuick access speed keys."}/></label><label className="wide">Specifications (one per line as Name: Value — these will appear as extra rows in the Specifications tab)
-<textarea value={form.specsText} onChange={e=>update("specsText",e.target.value)} placeholder={"Motor: 2.5 HP\nIncline: Manual\nDisplay: LCD"}/></label></div><div className="admin4-form-actions"><button type="button" className="admin4-cancel" onClick={()=>{reset();setSection("products")}}>Cancel</button><button type="submit" className="admin4-primary">{editing?"Save Changes":"Add Equipment"}</button></div></div><aside className="admin4-preview"><span className="admin4-label">IMAGE PREVIEW</span>{form.image?<img src={form.image} alt="Preview"/>:<div className="admin4-placeholder"><span>＋</span><b>No image selected</b><small>Paste an image URL to preview</small></div>}<div className="admin4-preview-copy"><strong>{form.name||"Product Name"}</strong><span>{form.category==="__new__"?(form.newCategory||"New category"):form.category} · {form.price?money(Number(form.price)):"₹0"} / month</span>{form.category==="Treadmills"&&form.maxWeight&&<small>Max user weight: {form.maxWeight} kg</small>}</div></aside></form></section>}
+        <section className="af-step">
+          <header><i>3</i><div><h3>Photos</h3><p>One main photo is required. Gallery photos are optional.</p></div></header>
+          <div className="af-photo-row">
+            <div className="af-upload"><b>Main photo <em>*</em></b>
+              <label className="af-filebtn">📷 Upload from phone / laptop<input type="file" accept="image/*" onChange={addMainImageFile}/></label>
+              <div className="af-or">or paste a link</div>
+              <input className="af-input" value={form.image} onChange={e=>update("image",e.target.value)} placeholder="https://..." required/>
+            </div>
+            <div className="af-upload"><b>Gallery photos <small>(optional)</small></b>
+              <label className="af-filebtn">🖼️ Add more photos<input type="file" accept="image/*" multiple onChange={addGalleryFiles}/></label>
+              <div className="af-or">or paste links, one per line</div>
+              <textarea className="af-input" rows="3" value={form.imagesText} onChange={e=>update("imagesText",e.target.value)} placeholder={"https://example.com/photo-1.jpg\nhttps://example.com/photo-2.jpg"}/>
+            </div>
+          </div>
+          {(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean).length>0&&(<div className="af-thumbs">{(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean).map((src,i)=>(<span key={i} style={{position:"relative",display:"inline-block"}}><img src={src} alt="" style={{width:"56px",height:"56px",objectFit:"cover",borderRadius:"8px",border:"1px solid #eee",display:"block"}}/><button type="button" aria-label="Remove photo" onClick={()=>{const lines=(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean);lines.splice(i,1);update("imagesText",lines.join("\n"));}} style={{position:"absolute",top:"-7px",right:"-7px",width:"20px",height:"20px",borderRadius:"50%",background:"#e11d2e",color:"#fff",border:"none",cursor:"pointer",fontSize:"13px",lineHeight:"20px",padding:0}}>×</button></span>))}</div>)}
+        </section>
+
+        <section className="af-step">
+          <header><i>4</i><div><h3>Stock &amp; visibility</h3><p>Choose what customers see and where this equipment appears.</p></div></header>
+          <StockSwitches name={form.name||"new equipment"} status={form.stockStatus} date={form.availableFrom}
+            onChange={(stockStatus,availableFrom)=>setForm(f=>({...f,stockStatus,availableFrom}))}/>
+          <div className="af-toggles">
+            <label className="af-toggle"><input type="checkbox" checked={form.enabled !== false} onChange={e=>update("enabled",e.target.checked)}/><span className="af-sw"/><div><b>Show to customers</b><small>Turn off to hide this equipment from the website.</small></div></label>
+            <label className="af-toggle"><input type="checkbox" checked={form.popular === true} onChange={e=>update("popular",e.target.checked)}/><span className="af-sw"/><div><b>⭐ Popular on Home page</b><small>Also show it in the Popular Equipment section.</small></div></label>
+          </div>
+        </section>
+
+        <section className="af-step">
+          <header><i>5</i><div><h3>Description</h3><p>Tell customers about the equipment. All three boxes are optional.</p></div></header>
+          <div className="af-grid">
+            <label className="af-field af-wide"><span>Description</span><textarea rows="3" value={form.description} onChange={e=>update("description",e.target.value)} placeholder="A short paragraph about this equipment"/></label>
+            <label className="af-field af-wide"><span>Key points <small>(one per line)</small></span><textarea rows="4" value={form.detailsText} onChange={e=>update("detailsText",e.target.value)} placeholder={"Motor: 2.5 HP Continuous\nSpeed: Up to 16 Km/hr\nQuick access speed keys."}/><small className="af-hint">Shown as bullet points in the Description tab.</small></label>
+            <label className="af-field af-wide"><span>Specifications <small>(Name: Value, one per line)</small></span><textarea rows="4" value={form.specsText} onChange={e=>update("specsText",e.target.value)} placeholder={"Motor: 2.5 HP\nIncline: Manual\nDisplay: LCD"}/><small className="af-hint">Shown as rows in the Specifications tab.</small></label>
+          </div>
+        </section>
+
+        <div className="af-actions"><button type="button" className="admin4-cancel" onClick={()=>{reset();setSection("products")}}>Cancel</button><button type="submit" className="admin4-primary">{editing?"Save Changes":"Add Equipment"}</button></div>
+      </div>
+
+      <aside className="af-side">
+        <div className="af-sticky">
+          <span className="admin4-label">LIVE PREVIEW</span>
+          <div className="af-card">
+            <span className={"af-chip "+stockNow[1]}>{stockNow[0]}</span>
+            <div className="af-card-img">{form.image?<img src={form.image} alt="Preview"/>:<div><span>📷</span><small>Photo will show here</small></div>}</div>
+            <strong>{form.name||"Product name"}</strong>
+            <small className="af-card-cat">{catLabel}{form.maxWeight?` · up to ${form.maxWeight} kg`:""}</small>
+            {form.meta&&<small className="af-card-meta">{form.meta}</small>}
+            <div className="af-card-price">{p1>0?money(p1):"₹0"}<small> / month</small></div>
+          </div>
+          <div className="af-check">
+            <div className="af-check-top"><b>Ready to save?</b><span>{done}/{checks.length}</span></div>
+            <div className="af-bar"><i style={{width:Math.round(done/checks.length*100)+"%"}}/></div>
+            <ul>{checks.map(([t,ok])=><li key={t} className={ok?"ok":""}><span>{ok?"✓":"○"}</span>{t}</li>)}</ul>
+          </div>
+        </div>
+      </aside>
+    </form>
+  </section>;
+})()}
 
       {section==="orders"&&<section className="admin4-card"><div className="admin4-card-head"><div><span className="admin4-label">RENTALS</span><h2>Orders & Rentals</h2></div>{rentals.some(r=>r.status!=="Cancelled"&&parsePreBook(r.name).pre)&&<span className="pb-count">{rentals.filter(r=>r.status!=="Cancelled"&&parsePreBook(r.name).pre).length} Pre-Book</span>}{cancelledRentals.length>0&&<span className="admin-cancel-count">{cancelledRentals.length} cancelled</span>}</div>{cancelledRentals.length>0&&<div className="admin-cancel-alert"><strong>Rental cancellation received</strong><span>{cancelledRentals.length} customer rental{cancelledRentals.length>1?"s have":" has"} been cancelled.</span>{latestAdminAlert?.order&&<small>Latest: Order #{latestAdminAlert.order}</small>}</div>}{rentals.length>0&&<div className="admin-bulk-bar"><label><input type="checkbox" checked={selectedRentals.length>0&&selectedRentals.length===rentals.length} onChange={()=>{setSelectedRentals(selectedRentals.length===rentals.length?[]:rentals.map(rentalKey));}}/> Select All</label><span>{selectedRentals.length} selected</span><button type="button" className="admin-delete-record" disabled={selectedRentals.length===0} onClick={deleteSelectedRentals}>Delete Selected ({selectedRentals.length})</button></div>}{rentals.length===0?
 <div className="admin4-empty"><b>No rental records yet</b><span>Customer orders will appear here after checkout.</span></div>:<div className="admin4-table admin-orders-table">{rentals.map((r,i)=><div className={`admin4-table-row admin-order-row ${r.status==='Cancelled'?'admin-cancelled-row':''}${parsePreBook(r.name).pre?' admin-prebook-row':''}`} key={i}><input type="checkbox" className="admin-row-check" checked={selectedRentals.includes(rentalKey(r))} onChange={()=>toggleRental(r)} aria-label="Select order"/><div className="admin4-table-product">
@@ -3585,6 +4117,10 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
 >View Aadhaar</button>:null}{u.customerPanFile?<button type="button" className="admin-doc-btn" onClick={()=>openDocument(u.customerPanFile)}
 >View PAN</button>:null}</div><span>Customer</span><button className="admin-delete-record" onClick={()=>removeUser(i)}>Delete</button></div>)}</div>}</section>}
       {section==="reviews"&&<section className="admin4-card"><div className="admin4-card-head"><div><span className="admin4-label">REVIEWS</span><h2>Customer Reviews</h2></div><span className="review-admin-count">{serverReviews.filter(r=>r.status!=="approved").length} pending</span></div>{serverReviews.length===0?<div className="admin4-empty"><b>No reviews yet</b><span>Reviews written by customers on the website will appear here for approval.</span></div>:<div className="review-admin-list">{serverReviews.map(r=><div className="review-admin-item" key={r._id}><div className="review-admin-main"><div className="review-admin-top"><strong>{r.name}</strong><span className="review-admin-stars">{"★".repeat(r.rating||5)}{"☆".repeat(5-(r.rating||5))}</span><span className={`review-admin-chip ${r.status==="approved"?"ok":""}`}>{r.status==="approved"?"Approved":"Pending"}</span></div><p>{r.text}</p><small>{r.product?`Equipment: ${r.product} · `:""}{r.createdAt?new Date(r.createdAt).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):""}</small></div><div className="review-admin-actions">{r.status!=="approved"&&<button type="button" className="review-approve-btn" onClick={()=>reviewStatus(r._id,"approved")}>Approve</button>}<button type="button" className="review-delete-btn" onClick={()=>reviewDelete(r._id)}>Delete</button></div></div>)}</div>}</section>}
+      {section==="questions"&&<section className="admin4-card"><div className="admin4-card-head"><div><span className="admin4-label">FAQ</span><h2>Customer Questions</h2></div><span className="review-admin-count">{serverQs.filter(q=>!q.answer).length} new</span></div>{serverQs.length===0?<div className="admin4-empty"><b>No questions yet</b><span>Questions customers send from the FAQ page will appear here.</span></div>:<div className="review-admin-list">{serverQs.map(q=>{const c=String(q.contact||"");const isMail=c.includes("@");const ph=c.replace(/\D/g,"").slice(-10);return <div className="review-admin-item aq-item" key={q._id}><div className="review-admin-main"><div className="review-admin-top"><strong>{q.name}</strong><span className={`review-admin-chip ${q.answer?"ok":""}`}>{q.answer?(q.published?"Answered \u00B7 On FAQ page":"Answered"):"New"}</span></div><p>{q.question}</p>
+      <div className="aq-details"><div><span>Name</span><b>{q.name}</b></div><div><span>{isMail?"Email":"Phone"}</span><b>{c}</b></div>{q.email&&q.email!==c&&<div><span>Account email</span><b>{q.email}</b></div>}{q.orderNo&&<div><span>Order no.</span><b>#{q.orderNo}</b></div>}{q.createdAt&&<div><span>Received</span><b>{new Date(q.createdAt).toLocaleString("en-IN",{day:"numeric",month:"short",year:"numeric",hour:"numeric",minute:"2-digit"})}</b></div>}</div>
+      <textarea className="aq-answer" rows="3" placeholder="Write your answer here" value={qDraft[q._id]!==undefined?qDraft[q._id]:(q.answer||"")} onChange={e=>setQDraft({...qDraft,[q._id]:e.target.value})}/>
+      <div className="aq-actions"><button type="button" className="review-approve-btn" onClick={()=>qAnswer(q,true)}>Save &amp; show on FAQ page</button><button type="button" className="aq-btn2" onClick={()=>qAnswer(q,false)}>Save (private)</button>{(isMail||q.email)?<a className="aq-btn2" href={`mailto:${isMail?c:q.email}?subject=${encodeURIComponent("Your InHouseGym question")}`}>Email</a>:ph.length===10&&<a className="aq-btn2" href={`https://wa.me/91${ph}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}<button type="button" className="review-delete-btn" onClick={()=>qDelete(q)}>Delete</button></div></div></div>})}</div>}</section>}
       {section==="coupons"&&<section className="admin4-card"><div className="admin4-card-head"><div><span className="admin4-label">COUPONS</span><h2>Coupon Codes</h2></div><span className="review-admin-count">{serverCoupons.filter(c=>c.active!==false).length} active</span></div>
       <div className="coupon-home-toggle"><div><b>Show coupons on Home page</b><span>When ON, coupon cards appear on the home page before Popular Equipment. When OFF, the cards stay hidden. Customers can still apply coupons at checkout.</span></div><button type="button" className={`coupon-pill ${offer?.showCouponsOnHome!==false?"on":""}`} onClick={()=>setOffer({...offer,showCouponsOnHome:offer?.showCouponsOnHome===false?true:false})}>{offer?.showCouponsOnHome!==false?"ON \u2014 Showing":"OFF \u2014 Hidden"}</button></div>
       <div className="coupon-admin-form">
@@ -3636,15 +4172,6 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
 </label>
 
     <label>
-      Discount (%)
-      <input
-        type="number"
-        value={offer.discount}
-        onChange={e=>setOffer({...offer,discount:Number(e.target.value)})}
-      />
-    </label>
-
-    <label>
       Offer ends on (optional)
       <input
         type="datetime-local"
@@ -3653,7 +4180,9 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
       />
     </label>
 
-    <label className="wide admin4-checkbox">
+    <LocationOfferControls offer={offer} setOffer={setOffer} selectedLocation={offerLocationScope} onSelectedLocationChange={setOfferLocationScope}/>
+
+    <label className="wide admin4-checkbox ofr-switch">
       <input
         type="checkbox"
         checked={offer.enabled}
@@ -3662,41 +4191,18 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
       <span>Enable Offer</span>
     </label>
 
+    <LocationChips offer={offer} setOffer={setOffer}/>
+
   </div>
+
+
 
   <div className="admin4-preview-offer">
     <h3>{offer.title || "Offer Preview"}</h3>
-    <p>
-  {offer.discount}% OFF on {offer.category}{offer.end?` · Ends ${formatOfferEnd(offer.end)}`:""}
-</p>
+    <p>{offerLocationScope==="all"?(offer.discount||0):(offer.locationOffers?.[offerLocationScope]??offer.discount??0)}% OFF on {offer.category}{offerLocationScope!=="all"?` \u00B7 ${offerLocationScope}`:""}{offer.end?` \u00B7 Ends ${formatOfferEnd(offer.end)}`:""}</p>
   </div>
 
-  <div style={{marginTop:"24px"}}>
-    <span className="admin4-label">INDIVIDUAL EQUIPMENT OFFERS</span>
-    <h3 style={{margin:"6px 0 4px"}}>Equipment-wise Discount (%)</h3>
-    <p style={{margin:"0 0 12px",color:"#666",fontSize:"14px"}}>
-      Jis equipment ke aage % bharogi, usi par utna hi individual offer lagega — upar wale category offer se alag. Khaali ya 0 rakha to us equipment par category wala offer hi lagega. Ye bhi Enable Offer ON hone par hi chalega, aur changes apne aap save ho jate hain.
-    </p>
-    <div style={{display:"grid",gap:"10px"}}>
-      {products.map(p=>(
-        <label key={p.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:"12px",border:"1px solid #eee",borderRadius:"10px",padding:"10px 14px"}}>
-          <span style={{fontSize:"14px"}}><b>{p.name}</b> <small style={{color:"#888"}}>· {p.category}</small></span>
-          <span style={{display:"flex",alignItems:"center",gap:"6px"}}>
-            <input
-              type="number"
-              min="0"
-              max="100"
-              style={{width:"90px"}}
-              value={offer.productOffers?.[p.id] ?? ""}
-              onChange={e=>setOffer({...offer,productOffers:{...(offer.productOffers||{}),[p.id]:Number(e.target.value)}})}
-              placeholder="0"
-            />
-            <small>% OFF</small>
-          </span>
-        </label>
-      ))}
-    </div>
-  </div>
+  <EquipmentLocationOfferList products={products} offer={offer}/>
 
 </section>}
       {section==="return-policy"&&<section className="admin4-card">
@@ -3718,7 +4224,7 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
           </label>
           <label className="wide">
             Message
-            <input value={returnPolicy.message} onChange={e=>setReturnPolicy({...returnPolicy,message:e.target.value})} placeholder="Equipment return karne par sirf ₹500 handling charges apply honge. No hidden fees." />
+            <input value={returnPolicy.message} onChange={e=>setReturnPolicy({...returnPolicy,message:e.target.value})} placeholder="" />
           </label>
           <label>
             Effective from (optional)
@@ -4300,22 +4806,31 @@ const deleteProduct = (id) => {
   setSelected(prev => prev && prev.id === id ? null : prev);
 };
   const [offer, setOffer] = useState(() =>
-  getStorage(OFFER_STORAGE_KEY,{
+  normalizeOfferData(getStorage(OFFER_STORAGE_KEY,{
     enabled:false,
     title:"",
     discount:0,
     category:"All Equipment",
     productOffers:{},
+    locationOffers:{},
+    locations:DEFAULT_OFFER_LOCATIONS,
     start:"",
     end:""
-  })
+  }))
 );
+  const [selectedLocation,setSelectedLocation]=useState(()=>{
+    const stored=normalizeOfferLocation(getStorage(CUSTOMER_LOCATION_STORAGE_KEY,""));
+    return stored||"";
+  });
+  const [showLocationModal,setShowLocationModal]=useState(false);
+  const [locationPincode,setLocationPincode]=useState("");
+  const [locationError,setLocationError]=useState("");
   const [returnPolicy, setReturnPolicy] = useState(() =>
   getStorage(RETURN_POLICY_STORAGE_KEY,{
     enabled:true,
     title:"Easy Returns",
     amount:500,
-    message:"Equipment return karne par sirf ₹500 handling charges apply honge. No hidden fees.",
+    message:".",
     effectiveFrom:""
   })
 );
@@ -4323,6 +4838,20 @@ const deleteProduct = (id) => {
 useEffect(()=>{
   try{ localStorage.setItem(OFFER_STORAGE_KEY, JSON.stringify(offer)); }catch(e){}
 },[offer]);
+useEffect(()=>{
+  try{ localStorage.setItem(CUSTOMER_LOCATION_STORAGE_KEY, JSON.stringify(selectedLocation)); }catch(e){}
+},[selectedLocation]);
+useEffect(()=>{
+  if(selectedLocation) return;
+  const timer=setTimeout(()=>setShowLocationModal(true),20000);
+  return ()=>clearTimeout(timer);
+},[selectedLocation]);
+useEffect(()=>{
+  if(!showLocationModal) return;
+  const previousOverflow=document.body.style.overflow;
+  document.body.style.overflow="hidden";
+  return ()=>{document.body.style.overflow=previousOverflow};
+},[showLocationModal]);
 useEffect(()=>{
   try{ localStorage.setItem(RETURN_POLICY_STORAGE_KEY, JSON.stringify(returnPolicy)); }catch(e){}
 },[returnPolicy]);
@@ -4406,8 +4935,9 @@ useEffect(()=>{
         const res2 = await fetch(`${API_URL}/api/offer`);
         const offerData = await res2.json();
         if (!cancelled && offerData) {
-          setOffer(offerData);
-          localStorage.setItem(OFFER_STORAGE_KEY, JSON.stringify(offerData));
+          const syncedOffer=normalizeOfferData(offerData);
+          setOffer(syncedOffer);
+          localStorage.setItem(OFFER_STORAGE_KEY, JSON.stringify(syncedOffer));
         }
       } catch (e) { /* ignore */ }
       try {
@@ -4422,6 +4952,19 @@ useEffect(()=>{
     })();
     return () => { cancelled = true; };
   }, []);
+  useEffect(()=>{
+    const reprice=(items)=>items.map(item=>{
+      const duration=Number(item.duration||item.rentalMonths||3);
+      const durationPrice=duration===1?item.price:duration===3?(item.price3Month||item.price*3):(item.price6Month||item.price*6);
+      const basePrice=Number(item.rentalBasePrice ?? (item.selectedDuration?durationPrice:(item.price??item.rentalPrice)));
+      if(!Number.isFinite(basePrice)) return item;
+      const discount=getProductDiscount(item,offer,selectedLocation);
+      const rentalPrice=discount>0?Math.round(basePrice*(100-discount)/100):basePrice;
+      return item.rentalPrice===rentalPrice?item:{...item,rentalBasePrice:basePrice,rentalPrice};
+    });
+    setCart(current=>reprice(current));
+    setCheckoutItems(current=>reprice(current));
+  },[selectedLocation,offer]);
   useEffect(() => {
     if (!backendReady.current || !admin) return;
     fetch(`${API_URL}/api/products`, {
@@ -4565,12 +5108,16 @@ useEffect(()=>{
   useEffect(()=>{try{if(user)localStorage.setItem("fitrent_user",JSON.stringify(user));else localStorage.removeItem("fitrent_user")}catch(e){}},[user]);
   useEffect(()=>{try{if(admin)localStorage.setItem(ADMIN_STORAGE_KEY,JSON.stringify(admin));else localStorage.removeItem(ADMIN_STORAGE_KEY)}catch(e){}},[admin]);
   const add=(p,duration=3,quantity=1)=>{
+  const rentalBasePrice=Number(p.rentalBasePrice ?? p.price ?? p.rentalPrice);
+  const discount=getProductDiscount(p,offer,selectedLocation);
+  const rentalPrice=discount>0?Math.round(rentalBasePrice*(100-discount)/100):rentalBasePrice;
+  const pricedProduct={...p,rentalBasePrice,rentalPrice};
   setCart(prev=>{
     const key=p.id+"-"+duration;
     const found=prev.find(x=>x.key===key);
     return found
       ? prev.map(x=>x.key===key?{...x,qty:x.qty+quantity}:x)
-      : [...prev,{...p,key,qty:quantity,duration,rentalMonths:duration}];
+      : [...prev,{...pricedProduct,key,qty:quantity,duration,rentalMonths:duration}];
   });
   setShowCart(true);
 };
@@ -4578,7 +5125,9 @@ useEffect(()=>{
   // Rent Now requires a signed-in customer before opening checkout.
   const rentNow=(p,duration=3,quantity=1)=>{
     const key=p.id+"-"+duration;
-    const item={...p,key,qty:quantity,duration,rentalMonths:duration,rentalPrice:Number(p.rentalPrice || (duration===1 ? p.price : duration===3 ? p.price3Month || p.price*3 : p.price6Month || p.price*6))};
+    const rentalBasePrice=Number(p.rentalBasePrice ?? p.price ?? p.rentalPrice ?? (duration===1 ? p.price : duration===3 ? p.price3Month || p.price*3 : p.price6Month || p.price*6));
+    const discount=getProductDiscount(p,offer,selectedLocation);
+    const item={...p,key,qty:quantity,duration,rentalMonths:duration,rentalBasePrice,rentalPrice:discount>0?Math.round(rentalBasePrice*(100-discount)/100):rentalBasePrice};
     setCheckoutItems([item]);
     // Keep the selected equipment detail mounted behind checkout.
     // If the customer presses Back or closes checkout, the same equipment stays open.
@@ -4681,8 +5230,9 @@ useEffect(()=>{
     const rentSum=newRentals.reduce((t,i)=>t+Number(i.rentalPrice||i.price)*(i.qty||1),0);
     const rentAmt=Number(order.rentTotal)||rentSum;
     const discAmt=Number(order.couponDiscount)||0;
-    const gstAmt=Number(order.gstAmount)||Math.round(Math.max(0,rentAmt-discAmt)*18/100);
-    const totalAmt=Number(order.totalAmount)||(Math.max(0,rentAmt-discAmt)+gstAmt);
+    const hasTotal=Number(order.totalAmount)>0;
+    const gstAmt=hasTotal?(Number(order.gstAmount)||0):Math.round(Math.max(0,rentAmt-discAmt)*18/100);
+    const totalAmt=hasTotal?Number(order.totalAmount):(Math.max(0,rentAmt-discAmt)+gstAmt);
     const allSame=newRentals.every(i=>monthsOf(i)===monthsOf(newRentals[0]));
     emailSent=await sendOrderEmails({
       order:finalOrderNo,
@@ -4731,6 +5281,7 @@ useEffect(()=>{
     rent:Number(order.rentTotal)||newRentals.reduce((t,i)=>t+Number(i.rentalPrice||i.price)*(i.qty||1),0),
     discount:Number(order.couponDiscount)||0,
     gst:Number(order.gstAmount)||0,
+    gstRate:customerDetails.gstRate!=null?Number(customerDetails.gstRate):18,
     total:Number(order.totalAmount)||Math.round(newRentals.reduce((t,i)=>t+Number(i.rentalPrice||i.price)*(i.qty||1),0)*1.18),
     items:newRentals.map(i=>({name:i.name,qty:i.qty||1,months:i.duration||i.rentalMonths||3,price:Number(i.rentalPrice||i.price||0)*(i.qty||1)}))
   });
@@ -4760,6 +5311,30 @@ useEffect(()=>{
   const goCategory=(category)=>{setSelected(null);setShopCategory(category);setPage("shop")};
   const goHowSection=(id)=>{setPage("how");setTimeout(()=>{document.getElementById(id)?.scrollIntoView({behavior:"smooth",block:"start"})},100)};
   const navigate=(target)=>{setSelected(null);setPage(target)};
+  const locationOptions=getOfferLocations(offer);
+  const chooseLocation=(location)=>{setSelectedLocation(location);setLocationError("");setShowLocationModal(false)};
+  const submitLocationPincode=(event)=>{
+    event.preventDefault();
+    const pincode=locationPincode.trim();
+    if(!/^\d{6}$/.test(pincode)){
+      setLocationError("Enter a valid 6-digit PIN code.");
+      return;
+    }
+    const pincodeLocations=[
+      ["2013","Noida"],
+      ["110","Delhi"],
+      ["121","Faridabad"],
+      ["122","Gurugram"],
+      ["201","Ghaziabad"]
+    ];
+    const mapped=pincodeLocations.find(([prefix])=>pincode.startsWith(prefix));
+    const matchedLocation=mapped&&locationOptions.find(name=>name.toLowerCase()===mapped[1].toLowerCase());
+    if(!matchedLocation){
+      setLocationError("We couldn't match that PIN code. Please choose your city below.");
+      return;
+    }
+    chooseLocation(matchedLocation);
+  };
   const content =
 page==="home"
 ? <Home
@@ -4769,6 +5344,8 @@ page==="home"
     onCategory={goCategory}
     products={catalog.filter(p => p.enabled !== false)}
     offer={offer}
+    location={selectedLocation}
+    onChangeLocation={()=>setShowLocationModal(true)}
     returnPolicy={returnPolicy}
     initialCategory={shopCategory}
     onCategoryChange={setShopCategory}
@@ -4782,14 +5359,48 @@ page==="home"
     onAdd={add}
     products={catalog.filter(p => p.enabled !== false)}
     offer={offer}
-  />:page==="shop"?<Shop onHome={()=>setPage("home")} initialCategory={shopCategory} onView={openProduct} onCategoryChange={setShopCategory} onAdd={add} products={catalog}/>:page==="how"?<How/>:page==="about"?<About/>:page==="contact"?<Contact/>:page==="admin-login"?<AdminLoginPage onLogin={adminLogin} onBack={()=>setPage("home")}/>:page==="admin"&&admin?<AdminDashboard products={catalog} onSaveProducts={setCatalog} onDeleteProduct={deleteProduct} offer={offer}
+    location={selectedLocation}
+  />:page==="shop"?<Shop onHome={()=>setPage("home")} initialCategory={shopCategory} onView={openProduct} onCategoryChange={setShopCategory} onAdd={add} products={catalog}/>:page==="how"?<How/>:page==="faq"?<FAQPage user={user} onHome={()=>navigate("home")}/>:page==="about"?<About/>:page==="contact"?<Contact/>:page==="admin-login"?<AdminLoginPage onLogin={adminLogin} onBack={()=>setPage("home")}/>:page==="admin"&&admin?<AdminDashboard products={catalog} onSaveProducts={setCatalog} onDeleteProduct={deleteProduct} offer={offer}
   setOffer={setOffer} returnPolicy={returnPolicy} setReturnPolicy={setReturnPolicy} onLogout={()=>{setAdmin(null);setPage("home")}}/>:<Rentals user={user} setPage={setPage} onLogout={()=>{setUser(null);setPage("home")}}/>;
   if(page==="admin"){
     if(admin) return <AdminDashboard products={catalog} onSaveProducts={setCatalog}  onDeleteProduct={deleteProduct} offer={offer}
   setOffer={setOffer} returnPolicy={returnPolicy} setReturnPolicy={setReturnPolicy} onLogout={()=>{setAdmin(null);setPage("home");window.history.replaceState({},"","/")}}/>;
     return <AdminLoginPage onLogin={adminLogin} onBack={()=>{setPage("home");window.history.replaceState({},"","/")}}/>;
   }
-  return <><Header page={page} setPage={setPage} onNavigate={navigate} setShopCategory={setShopCategory}  products={catalog.filter(p => p.enabled !== false)} cartCount={cart.reduce((s,x)=>s+x.qty,0)} user={user} setShowAuth={(mode)=>{setAuthPurpose(null);setAuth(mode)}} setShowCart={setShowCart} onLogout={()=>{setUser(null);navigate("home")}}/>{(page!=="admin"&&page!=="admin-login")&&<WhatsAppChat/>}
+  return <><Header page={page} setPage={setPage} onNavigate={navigate} setShopCategory={setShopCategory} products={catalog.filter(p => p.enabled !== false)} cartCount={cart.reduce((s,x)=>s+x.qty,0)} user={user} setShowAuth={(mode)=>{setAuthPurpose(null);setAuth(mode)}} setShowCart={setShowCart} onLogout={()=>{setUser(null);navigate("home")}} location={selectedLocation} onChooseLocation={()=>{setLocationPincode("");setLocationError("");setShowLocationModal(true)}}/>
+  {showLocationModal&&page!=="admin"&&page!=="admin-login"&&<div className="location-picker-backdrop" onMouseDown={e=>{if(selectedLocation&&e.target===e.currentTarget)setShowLocationModal(false)}}>
+    <section className="location-picker" role="dialog" aria-modal="true" aria-labelledby="location-picker-title">
+      <span className="lp-handle" aria-hidden="true"/>
+      {selectedLocation&&<button type="button" className="lp-x" onClick={()=>setShowLocationModal(false)} aria-label="Close">{"\u2715"}</button>}
+      <div className="lp-top">
+        <div className="lp-top-copy">
+          <span className="location-picker-kicker"><Icon name="pin" size={15}/> {selectedLocation?"DELIVERING TO":"DELIVERY LOCATION"}</span>
+          <h2 id="location-picker-title">Share your location</h2>
+          <p className="location-picker-intro">Choose your city or enter a PIN code for quick equipment delivery.</p>
+        </div>
+        <DeliveryTruckArt/>
+      </div>
+      <form className="location-pincode-form" onSubmit={submitLocationPincode}>
+        <Icon name="pin" size={19}/>
+        <input type="text" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={locationPincode} onChange={event=>{setLocationPincode(event.target.value.replace(/\D/g,"").slice(0,6));setLocationError("")}} placeholder="Enter 6-digit PIN code" aria-label="6-digit PIN code"/>
+        <button type="submit" aria-label="Check PIN code"><span>Check</span><Icon name="arrow" size={18}/></button>
+      </form>
+      {locationError&&<p className="location-picker-error" role="alert">{locationError}</p>}
+      <div className="location-picker-divider"><span>OR SELECT YOUR CITY</span></div>
+      <div className="location-city-grid">
+        {locationOptions.map(location=>{
+          const on=selectedLocation===location;
+          return <button type="button" className={`location-city-card${on?" selected":""}`} key={location} onClick={()=>chooseLocation(location)} aria-pressed={on}>
+            <CityArt name={location}/>
+            {location==="Delhi"&&<em className="lp-pop">Most Popular</em>}
+            <span className="lp-city-text"><strong>{location}</strong><small>{["Delhi","Gurugram","Noida"].includes(location)?"Fast Delivery":"Available"}</small></span>
+            <span className="lp-radio" aria-hidden="true">{on&&<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#fff" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>}</span>
+          </button>;})}
+      </div>
+      <div className="lp-foot"><DIcon name="truck" size={17}/> Free delivery &amp; installation across Delhi NCR</div>
+    </section>
+  </div>}
+  {(page!=="admin"&&page!=="admin-login")&&<><WhatsAppChat/></>}
 {selected ?
   <ProductDetail
     p={selected}
@@ -4797,6 +5408,7 @@ page==="home"
     onAdd={add}
     onRentNow={rentNow}
     offer={offer}
+    location={selectedLocation}
   />
 : content}{showCart&&<Cart items={cart} setItems={setCart} onCheckout={()=>{setCheckoutItems(cart);setShowCart(false);setCheckout(true)}}
  onClose={()=>setShowCart(false)}/>} {auth === "admin" ? (
@@ -4816,7 +5428,7 @@ page==="home"
     onClose={() => setAuth(null)}
     onLogin={login}
   />
-) : null} {checkout&&<Checkout user={user} items={checkoutItems} onClose={()=>{setCheckout(false);setCheckoutItems([])}} onSuccess={finish}/>}{orderDone&&<OrderSuccess orderNo={orderDone} info={orderInfo} syncFailed={orderSyncFailed} onRentals={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("rentals");}} onHome={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("home");}}/>}
+) : null} {checkout&&<Checkout user={user} items={checkoutItems} onClose={()=>{setCheckout(false);setCheckoutItems([])}} onSuccess={finish} location={selectedLocation}/>}{orderDone&&<OrderSuccess orderNo={orderDone} info={orderInfo} syncFailed={orderSyncFailed} onRentals={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("rentals");}} onHome={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("home");}}/>}
 
 
 
@@ -4840,6 +5452,8 @@ page==="home"
             <span><b>▣</b> Fast<br/>Delivery</span>
             <span><b>◉</b> 24/7<br/>Support</span>
           </div>
+
+          <p className="footer-note"># If returned on the day of delivery, there are no charges; only a small handling fee of Rs. 500 will be charged.</p>
 
           
 <div className="socials">
@@ -4877,6 +5491,7 @@ page==="home"
             setPage("shop");
           }}>Shop</button>
           <button onClick={()=>setPage("how")}>How It Works</button>
+          <button onClick={()=>setPage("faq")}>FAQs</button>
           <button onClick={()=>setPage("about")}>About Us</button>
           <button onClick={()=>setPage("contact")}>Contact</button>
         </div>
@@ -4890,7 +5505,7 @@ page==="home"
 
         <div className="footer-col">
           <h4>SUPPORT</h4>
-          <button>Help Center</button>
+          <button onClick={()=>setPage("faq")}>Help Center</button>
           <button>Shipping Policy</button>
           <button>Return Policy</button>
           <button>Terms & Conditions</button>
@@ -4902,7 +5517,7 @@ page==="home"
           <button onClick={()=>goHowSection("how-renting")}>How Renting Works</button>
           <button onClick={()=>goHowSection("rental-duration")}>Rental Duration</button>
           <button onClick={()=>goHowSection("equipment-care")}>Equipment Care</button>
-          <button onClick={()=>goHowSection("faqs")}>FAQs</button>
+          <button onClick={()=>setPage("faq")}>FAQs</button>
           
         </div>
 
