@@ -66,6 +66,12 @@ on Render instead.
   MongoDB Atlas.
 - **Database** — MongoDB Atlas. The backend connects with `MONGODB_URI`
   and reads/writes products, offers, users, rentals and coupons.
+- **Location pricing** — Admins set one percentage discount per location in
+  Festive Offers; that rate applies to every piece of equipment there.
+  Customers are prompted to choose a city after 20 seconds if they have not
+  selected one; the supported cities are Delhi, Gurugram, Faridabad, Ghaziabad
+  and Noida. Home cards show the discounted monthly equivalent of the 3-month
+  package, matching the product detail page.
 
 ## Tech stack
 

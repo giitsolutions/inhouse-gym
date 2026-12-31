@@ -342,7 +342,7 @@ const products = [
   },
   {
     id:"ct-504", name:"Model: CT-504", category:"Cross Trainers", price:399, rating:4.8, reviews:0,
-    meta:"Deluxe Magnetic Elliptical Bike | 8 Level Manual Tension", image:"/assets/ct-504.png",
+    meta:"Deluxe Magnetic Elliptical Bike | 8 Level Manual Tension", image:"/assets/ct-504.jpg",
     description:"Deluxe magnetic elliptical bike with 8 level manual tension control, step-through frame, practical design and an integrated computer display.",
     details:[
       "Deluxe Magnetic Elliptical Bike.",
@@ -468,8 +468,76 @@ const products = [
   { id:"bike-pro", name:"Exercise Bike Pro", category:"Exercise Bikes", price:229, rating:4.7, reviews:81, meta:"Adjustable | Silent", image:"https://images.unsplash.com/photo-1594737625785-a6cbdabd333c?auto=format&fit=crop&w=900&q=85", description:"Comfortable adjustable exercise bike for daily cardio and endurance training." }
 ];
 
-const PRODUCT_STORAGE_KEY = "fitrent_products_v6";
+const PRODUCT_STORAGE_KEY = "fitrent_products_v7";
 const DELETED_PRODUCT_STORAGE_KEY = "fitrent_deleted_products_v1";
+// Cache the catalog locally for a fast first paint. Uploaded product photos
+// can be large base64 strings, so the full copy may exceed the localStorage
+// quota. In that case keep NO cache at all: a copy without images shows
+// broken photos and must never be saved back to the backend. The real
+// catalog always loads from the backend, and backend saving is unaffected.
+let catalogCacheWarned = false;
+// If a product's photo was lost (empty image), restore the built-in photo
+// for the same equipment so the card is not blank. Products that were added
+// only in admin have no built-in photo — those need a fresh upload in admin.
+function restoreMissingProductImages(catalog) {
+  const norm = (s) => String(s || "").toLowerCase().replace(/^model:?\s*/, "").replace(/[^a-z0-9]/g, "");
+  return (Array.isArray(catalog) ? catalog : []).map(p => {
+    if (!p) return p;
+    // Known wrong path in stored catalogs: the real file is .jpg, not .png.
+    if (p.image === "/assets/ct-504.png") return { ...p, image: "/assets/ct-504.jpg" };
+    // A category stand-in photo was briefly saved into the catalog for
+    // products with no photo. Clear it back to empty for any product that
+    // is not that model, so those cards stay blank as they were.
+    const standIns = {
+      "/assets/pro-500.png": "pro500",
+      "/assets/ct-504.jpg": "ct504",
+      "/assets/ub-312.jpg": "ub312",
+      "/assets/t-590.png": "t590"
+    };
+    if (standIns[p.image] && norm(p.name) !== standIns[p.image] && norm(p.id) !== standIns[p.image]) {
+      return { ...p, image: "" };
+    }
+    if (p.image) return p;
+    // The product's own gallery photo beats any built-in fallback.
+    const gallery = Array.isArray(p.images) ? p.images.find(x => typeof x === "string" && x.trim()) : "";
+    if (gallery) return { ...p, image: gallery };
+    const byId = products.find(d => norm(d.id) === norm(p.id));
+    const name = norm(p.name);
+    const partsOf = (d) => String(d.name || "").split("/").map(norm).filter(Boolean);
+    // Exact model match first, however short the model name is
+    // (T-12, T-15, T-640, CT-01 are all under 5 characters).
+    const byExactName = name ? products.find(d => partsOf(d).includes(name)) : null;
+    // Loose match only after that, and the longest matching model wins,
+    // so "Pro 600A" cannot pick up the "Pro 600" photo just because
+    // one name starts with the other.
+    let byLooseName = null;
+    let bestLength = 0;
+    if (name.length >= 5) {
+      for (const d of products) {
+        for (const dn of partsOf(d)) {
+          if (dn.length >= 5 && dn.length > bestLength &&
+              (dn.startsWith(name) || dn.endsWith(name) || name.startsWith(dn) || name.endsWith(dn))) {
+            byLooseName = d;
+            bestLength = dn.length;
+          }
+        }
+      }
+    }
+    const fallback = byId || byExactName || byLooseName;
+    return fallback && fallback.image ? { ...p, image: fallback.image } : p;
+  });
+}
+function saveCatalogCache(catalog) {
+  try {
+    localStorage.setItem(PRODUCT_STORAGE_KEY, JSON.stringify(catalog));
+  } catch (e) {
+    try { localStorage.removeItem(PRODUCT_STORAGE_KEY); } catch (err) {}
+    if (!catalogCacheWarned) {
+      catalogCacheWarned = true;
+      console.warn("Local catalog copy save nahi ho payi (storage full), backend save chalta rahega.");
+    }
+  }
+}
 const ADMIN_STORAGE_KEY = "fitrent_admin";
 const OFFER_STORAGE_KEY = "fitrent_offer";
 const CUSTOMER_LOCATION_STORAGE_KEY = "fitrent_customer_location";
@@ -494,6 +562,15 @@ function normalizeOfferLocation(name) {
 const GST_FREE_LOCATIONS=["gurugram","faridabad"];
 function getGstRate(location) {
   return GST_FREE_LOCATIONS.includes(normalizeOfferLocation(location).toLowerCase())?0:18;
+}
+// Delivery city -> PIN code prefixes for that city. GST is decided by the
+// delivery city + PIN entered at checkout, not the location picked while browsing.
+const CITY_PIN_PREFIXES={Delhi:["110"],Gurugram:["122"],Faridabad:["121"],Noida:["2013"],Ghaziabad:["2010","2012"]};
+function pinMatchesCity(city,pin){
+  const prefixes=CITY_PIN_PREFIXES[normalizeOfferLocation(city)];
+  if(!prefixes) return false;
+  const clean=String(pin||"").replace(/\D/g,"");
+  return /^\d{6}$/.test(clean)&&prefixes.some(x=>clean.startsWith(x));
 }
 function getOfferLocations(offer) {
   const list=Array.isArray(offer&&offer.locations)?offer.locations.map(x=>String(x||"").trim()).filter(Boolean):[];
@@ -776,6 +853,52 @@ async function getBackendJSON(url, useAdmin) {
     if (!res.ok) return null;
     return await res.json().catch(() => null);
   } catch { return null; }
+}
+// Is this the same rental row? Prefer the server _id, then the local id,
+// and only fall back to order+product when neither id exists.
+function sameRentalRow(a, b) {
+  if (!a || !b) return false;
+  if (a._id && b._id) return String(a._id) === String(b._id);
+  if (a.id && b.id) return String(a.id) === String(b.id);
+  return Boolean(a.order && b.order && String(a.order) === String(b.order) && a.name === b.name);
+}
+// Server-verified price quote. Returns {ok,quote} or {ok:false,offline:true,message}.
+async function fetchQuote(items, location, couponCode, pin) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 45000);
+  try {
+    const res = await fetch(`${API_URL}/api/quote`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: ctrl.signal,
+      body: JSON.stringify({
+        items: items.map(i => ({ id: i.id, months: Number(i.duration || i.rentalMonths || 3), qty: Number(i.qty || 1) })),
+        location,
+        couponCode: couponCode || "",
+        pin: pin || ""
+      })
+    });
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (res.ok && data && data.ok) return { ok: true, quote: data };
+    if (res.status === 400 && data && data.message) return { ok: false, offline: false, message: data.message };
+    return { ok: false, offline: true, message: "We could not reach the server to check the latest prices." };
+  } catch {
+    return { ok: false, offline: true, message: "We could not reach the server to check the latest prices." };
+  } finally { clearTimeout(timer); }
+}
+// Put server-verified unit prices into a list of cart/checkout items.
+function applyQuoteToItems(items, quote) {
+  let changed = false;
+  const out = items.map(item => {
+    const months = Number(item.duration || item.rentalMonths || 3);
+    const line = (quote.lines || []).find(l => String(l.id) === String(item.id) && l.months === months);
+    if (!line) return item;
+    if (item.rentalPrice === line.unitPrice && item.rentalBasePrice === line.basePrice) return item;
+    changed = true;
+    return { ...item, rentalBasePrice: line.basePrice, rentalPrice: line.unitPrice };
+  });
+  return changed ? out : items;
 }
 async function syncRentalsToBackend(newRentals) {
   if (!newRentals || !newRentals.length) return null;
@@ -1152,6 +1275,24 @@ function ProductLocationOffers({p,offer,location,basePrice}) {
   </div>;
 }
 
+const HIGHLIGHT_THEMES={normal:"linear-gradient(90deg,#d62850,#ff8c00)",new_year:"linear-gradient(90deg,#0f4632,#32be6e)",diwali:"linear-gradient(90deg,#b45000,#ffaa00)",christmas:"linear-gradient(90deg,#aa1428,#289650)",holi:"linear-gradient(90deg,#ff2e88,#7b2ff7,#00c2ff)",rakhi:"linear-gradient(90deg,#c2185b,#ff8a00)",independence:"linear-gradient(90deg,#ff7a00,#ffffff,#138808)",sale:"linear-gradient(90deg,#d50000,#ff6d00)",premium:"linear-gradient(90deg,#1a1a2e,#b8860b)"};
+function HighlightBadge({p,place}){
+  const [corner,setCorner]=useState("tr");
+  useEffect(()=>{ if(place!=="photo"||!p.image) return; let alive=true; const img=new Image(); img.crossOrigin="anonymous";
+    img.onload=()=>{ try{ const c=document.createElement("canvas"); c.width=60; c.height=60; const x=c.getContext("2d"); x.drawImage(img,0,0,60,60); const d=x.getImageData(0,0,60,60).data;
+      const score=(x0,y0)=>{let n=0; for(let j=y0;j<y0+18;j++) for(let i=x0;i<x0+24;i++){const k=(j*60+i)*4; if(d[k]<235||d[k+1]<235||d[k+2]<235) n++;} return n;};
+      const opts=[["tl",score(0,0)],["tr",score(36,0)],["bl",score(0,42)],["br",score(36,42)]].sort((a,b)=>a[1]-b[1]);
+      if(alive) setCorner(opts[0][0]); }catch(e){} };
+    img.src=p.image; return ()=>{alive=false}; },[p.image,place]);
+  const text=String(p.highlightText||"").trim(); if(!text) return null;
+  const style=p.highlightStyle||"ribbon"; const icon={normal:"★",new_year:"🎉",diwali:"🪔",christmas:"🎄",holi:"🎨",rakhi:"🧵",independence:"🇮🇳",sale:"🔥",premium:"👑"}[p.highlightTheme]||"★"; const bg=HIGHLIGHT_THEMES[p.highlightTheme]||HIGHLIGHT_THEMES.normal;
+  const base={background:bg,color:"#fff",fontWeight:800,boxShadow:"0 4px 14px rgba(0,0,0,.25)",zIndex:3,pointerEvents:"none",whiteSpace:"nowrap"};
+  if(place==="photo"&&style==="ribbon") return <span style={{...base,position:"absolute",top:"22px",left:"-42px",width:"145px",textAlign:"center",transform:"rotate(-45deg)",padding:"3px 0",fontSize:"7.5px",letterSpacing:".4px",borderRadius:"999px",border:"1px solid #ffd700"}}>{icon} {text.toUpperCase()}</span>;
+  if(place==="photo"&&style==="badge") return <span style={{...base,position:"absolute",top:"8px",right:"8px",padding:"4px 10px",fontSize:"10.5px",borderRadius:"999px",border:"1px solid #ffd700",boxShadow:"0 6px 16px rgba(214,40,80,.45)"}}>{icon} {text}</span>;
+  if(place==="photo"&&style==="strip") return <span style={{...base,position:"absolute",left:0,right:0,bottom:0,padding:"5px 10px",fontSize:"11px",textAlign:"center",letterSpacing:".4px"}}>{icon} {text.toUpperCase()}</span>;
+  if(place==="box"&&style==="box") return <div style={{...base,display:"inline-block",width:"fit-content",alignSelf:"flex-start",padding:"5px 12px",fontSize:"11.5px",borderRadius:"999px",border:"1px solid #ffd700",margin:"6px 0",boxShadow:"0 6px 16px rgba(214,40,80,.35)"}}>{icon} {text}</div>;
+  return null;
+}
 function ProductCard({p,onView,onAdd,offer,location="",viewOnly}) {
   const open=()=>onView(p);
   const stock=getStock(p);
@@ -1170,12 +1311,16 @@ function ProductCard({p,onView,onAdd,offer,location="",viewOnly}) {
   const chipIcon={in_stock:"check",coming_soon:"calendar",returning:"clock",out_of_stock:"x"}[stock.key]||"check";
   return <article className="ihg-card" onClick={open}>
     <span className={`ihg-chip ihg-chip--${stock.key}`}><IhgIcon name={chipIcon}/>{stock.label}</span>
-    <button type="button" className="ihg-card__media" onClick={e=>{e.stopPropagation();open()}} aria-label={`View details for ${p.name}`}>
-      <img src={p.image} alt={p.name} loading="lazy" decoding="async" width="240" height="220"/>
-    </button>
+    <div style={{position:"relative",overflow:"hidden",borderRadius:"14px"}}>
+      <button type="button" className="ihg-card__media" onClick={e=>{e.stopPropagation();open()}} aria-label={`View details for ${p.name}`}>
+        <img src={p.image} alt={p.name} loading="lazy" decoding="async" width="240" height="220"/>
+      </button>
+      <HighlightBadge p={p} place="photo"/>
+    </div>
     <h3 className="ihg-card__name" title={p.name}>{String(p.name).replace(/^Model:\s*/i,"")}</h3>
     <div className="ihg-card__rating"><IhgStar/><span>{p.rating}{reviews>0?` (${reviews} reviews)`:""}</span></div>
     {p.category==="Treadmills" ? <SpecLine p={p}/> : null}
+    <HighlightBadge p={p} place="box"/>
     <div className="ihg-price">
       {offerApplies && <del>{money(rentalBase)}</del>}
       <strong>{money(rentalPrice)}</strong>
@@ -1688,6 +1833,14 @@ function ProductReviews({p}) {
   </div>;
 }
 
+function BenefitIcon({k}) {
+  const a={width:30,height:30,viewBox:"0 0 32 32",fill:"none",stroke:"#14503a",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round","aria-hidden":"true"};
+  if(k==="truck") return <svg {...a}><path d="M3 9h14v11H3zM17 13h6l4 4v3h-10z"/><circle cx="8" cy="22" r="2.4"/><circle cx="22" cy="22" r="2.4"/><path d="M6 14h6M4 17h5" stroke="#8dbfa1"/></svg>;
+  if(k==="free") return <svg {...a}><circle cx="16" cy="12" r="8"/><path d="M12.5 9h7M12.5 12h7M13 9c3.5 0 4.5 3 0 4l4 4"/><path d="M8 28v-3m3 3v-3m-3 1.5h3m3-1.5v3m0-3h2" strokeWidth="1.6"/></svg>;
+  if(k==="cash") return <svg {...a}><rect x="6" y="6" width="20" height="12" rx="2"/><circle cx="16" cy="12" r="2.6"/><path d="M3 24c3-1 5-1 8 0l8 1.5 7-3.5c1.5-.6 2.5.8 1.2 1.8L20 28.5c-3 1-6 .5-9-1l-8-1.5"/></svg>;
+  return <svg {...a}><rect x="7" y="4" width="16" height="22" rx="3"/><path d="M15 9l-3 6h4l-3 6" stroke="#2f7d5b"/><path d="M26 22l-2 4h3l-2 4" stroke="#2f7d5b"/></svg>;
+}
+
 function ProductDetail({p,onBack,onAdd,onRentNow,offer,location=""}) {
   const [duration,setDuration] = useState(3);
   useEffect(()=>{setDuration(3);},[p&&p.id]);
@@ -1843,74 +1996,56 @@ function ProductDetail({p,onBack,onAdd,onRentNow,offer,location=""}) {
 
           <h1>{p.name}</h1>
 
-          <span className={`stock-badge ${stock.key}`}>{stock.label}</span>
-
-          {p.maxWeight && (
-            <div className="detail-weight">
-              <span>Maximum User Weight</span>
-              <b>{p.maxWeight} kg</b>
-            </div>
-          )}
+          <div className="detail-meta-row">
+            <span className={`stock-badge ${stock.key}`}>{stock.label}</span>
+            {p.maxWeight && (
+              <div className="detail-weight">
+                <span>Maximum User Weight</span>
+                <b>{p.maxWeight} kg</b>
+              </div>
+            )}
+          </div>
 
 
           {/* PRICE */}
           <div className="detail-price">
-
-            {discountPct > 0 && (
-              <span className="detail-original-price">
-                {money(monthlyBasePrice)}
-              </span>
-            )}
-
-            <strong className="detail-final-price">
-              {money(monthlyPrice)}
-            </strong>
-
+            <strong className="detail-final-price">{money(monthlyPrice)}</strong>
+            {discountPct > 0 && <span className="detail-original-price">{money(monthlyBasePrice)}</span>}
             <small>/ month</small>
-
-            {discountPct > 0 && (
-                <span className="offer-badge offer-badge-small">
-                  {discountPct}% OFF
-                </span>
-            )}
-
+            {discountPct > 0 && <span className="offer-badge offer-badge-small">{discountPct}% OFF</span>}
           </div>
 
           <div style={{marginTop:"4px",fontSize:"12px",color:"#687773"}}>
-            Package total: <b style={{color:"#14503a",fontSize:"15px",fontWeight:800}}>{money(pricePerRental)}</b>{discountPct > 0 && <s style={{opacity:.55,marginLeft:"6px",fontSize:"12px"}}>{money(baseRentalPrice)}</s>} for {duration} month{duration===1?"":"s"}
+            Package total: <b style={{color:"#14503a",fontSize:"16px",fontWeight:800}}>{money(pricePerRental)}</b> for {duration} month{duration===1?"":"s"}{discountPct > 0 && <span> (was <s>{money(baseRentalPrice)}</s>)</span>}
           </div>
 
           {/* GST LINES */}
           <div className="detail-gst-box">
-            <div className="detail-gst-incl">
-              <span>Including GST ({gstRate}%) / month</span>
-              <b>{money(Math.round(monthlyPrice * (1 + gstRate / 100)))}</b>
-            </div>
             <div className="detail-gst-excl">
-              <span>Excluding GST / month</span>
-              <span>{money(monthlyPrice)}</span>
+              <span>{gstRate>0?"Excluding GST / month:":"Price / month:"}</span>
+              <b>{money(monthlyPrice)}</b>
             </div>
+            {gstRate>0&&<div className="detail-gst-incl">
+              <span>Including GST ({gstRate}%) / month:</span>
+              <span>{money(Math.round(monthlyPrice * (1 + gstRate / 100)))}</span>
+            </div>}
+            <span className="gst-nohidden">No hidden charges</span>
             {discountPct > 0 && offer?.end && (
               <div className="gst-timer">⏰ Hurry! Offer ends {formatOfferEnd(offer.end)} (<OfferCountdown end={offer.end} /> left)</div>
             )}
           </div>
 
 
-          {/* DELIVERY INFO PILLS */}
-          <div className="delivery-pills">
-            <span className="delivery-pill cod">💵 COD</span>
-            <span className="delivery-pill ncr">📍 Free Delivery in NCR </span>
-            <span className="delivery-pill fast">🚚 Delivery Within 48 Hours</span>
-
+          {/* RENTAL BENEFITS */}
+          <div className="rent-benefits">
+            <div className="rent-benefits-t"><span aria-hidden="true">{"\u26A1"}</span> RENTAL BENEFITS</div>
+            <div className="rent-benefits-grid">
+              <div className="rb-tile"><BenefitIcon k="truck"/><span><b>Delivery in 48 Hours</b><small>Fast doorstep setup</small></span></div>
+              <div className="rb-tile"><BenefitIcon k="free"/><span><b>Free NCR Delivery</b><small>Zero delivery fees</small></span></div>
+              <div className="rb-tile"><BenefitIcon k="cash"/><span><b>Pay on Delivery</b><small>Cash or UPI at home</small></span></div>
+              {p.category==="Treadmills"&&<div className="rb-tile"><BenefitIcon k="stab"/><span><b>Free Stabilizer</b><small>Included with rental</small></span></div>}
+            </div>
           </div>
-
-          {/* stabilizer sirf treadmill ke saath */}
-          {p.category==="Treadmills" && (
-          <div className="stab-badge">
-            <span className="stab-badge-icon">⚡</span>
-            <span>STABILIZER FREE<small>Included with every rental</small></span>
-          </div>
-          )}
 
           <p className="detail-desc">
             {p.description}
@@ -2900,8 +3035,8 @@ function OrderSuccess({orderNo,info,onRentals,onHome,syncFailed}) {
       {info&&info.address&&<div className="os-row"><span>Delivery address</span><span>{info.address}</span></div>}
       <div className="os-row"><span>Rent Amount</span><span>{money(rentAmt)}</span></div>
       {discAmt>0&&<div className="os-row os-disc"><span>Coupon Discount{info&&info.coupon?` (${info.coupon})`:""}</span><span>{"\u2212"} {money(discAmt)}</span></div>}
-      <div className="os-row"><span>GST ({gstRate}%)</span><span>+ {money(gstAmt)}</span></div>
-      <div className="os-total"><span>Total Amount (incl. GST)</span><span>{money(totalAmt)}</span></div>
+      {gstRate>0&&<div className="os-row"><span>GST ({gstRate}%)</span><span>+ {money(gstAmt)}</span></div>}
+      <div className="os-total"><span>{gstRate>0?"Total Amount (incl. GST)":"Total Amount"}</span><span>{money(totalAmt)}</span></div>
     </div>}
 
     {info&&info.account&&info.account.status==="created"&&<div className="os-box os-warm">
@@ -2937,9 +3072,24 @@ function OrderSuccess({orderNo,info,onRentals,onHome,syncFailed}) {
   </div></div>;
 }
 
-function Checkout({items,onClose,onSuccess,user,location=""}) {
+function Checkout({items,onClose,onSuccess,user,location="",onPricesUpdated,onCityChange}) {
   const [step,setStep]=useState(1);
-  const [form,setForm]=useState({name:"",phone:"",email:user?.email||"",address:"",city:"",pin:"",aadhaar:"",pan:"",aadhaarFile:null,panFile:null,aadhaarFileName:"",panFileName:""});
+  // Price check with the server: "checking" | "ok" | "offline" | "invalid"
+  const [priceCheck,setPriceCheck]=useState({state:"checking",message:""});
+  const [priceNotice,setPriceNotice]=useState("");
+  const [confirming,setConfirming]=useState(false);
+  const itemsKey=items.map(i=>`${i.id}:${i.duration||i.rentalMonths||3}:${i.qty}:${i.rentalPrice}`).join("|");
+  const runPriceCheck=async()=>{
+    setPriceCheck({state:"checking",message:""});
+    const r=await fetchQuote(items,location,"");
+    if(!r.ok){ setPriceCheck({state:r.offline?"offline":"invalid",message:r.message}); return null; }
+    const fixed=applyQuoteToItems(items,r.quote);
+    if(fixed!==items){ setPriceNotice("Prices were updated to the latest rates. Please review your order."); if(onPricesUpdated) onPricesUpdated(r.quote); }
+    setPriceCheck({state:"ok",message:""});
+    return r.quote;
+  };
+  useEffect(()=>{ runPriceCheck(); },[itemsKey,location]);
+  const [form,setForm]=useState({name:"",phone:"",email:user?.email||"",address:"",city:normalizeOfferLocation(location)||"",pin:"",aadhaar:"",pan:"",aadhaarFile:null,panFile:null,aadhaarFileName:"",panFileName:""});
   const total=items.reduce((s,i)=>s+Number(i.rentalPrice||i.price)*i.qty,0);
   // Offer % for the coupon input placeholder: how many % off is applied on the equipment.
   // rentalPrice is already discounted (it comes from the card/detail page); the base price
@@ -2968,7 +3118,7 @@ function Checkout({items,onClose,onSuccess,user,location=""}) {
   const applyDisabled=!typedCode||couponIsApplied;
   const discountAmount=coupon?Math.min(coupon.discount,total):0;
   const afterDiscount=Math.max(0,total-discountAmount);
-  const gstRate=getGstRate(location);
+  const gstRate=getGstRate(form.city||location);
   const gstAmount=Math.round(afterDiscount*gstRate/100);
   const grandTotal=afterDiscount+gstAmount;
   const set=(k,v)=>setForm({...form,[k]:v});
@@ -3004,6 +3154,9 @@ function Checkout({items,onClose,onSuccess,user,location=""}) {
   <label>Phone Number *<input value={form.phone} onChange={e=>set("phone",e.target.value.replace(/\D/g,"").slice(0,10))} placeholder="10 digit mobile number" inputMode="tel" maxLength={10} required/></label>
   <label className="wide">Email Address *<input type="email" value={form.email} onChange={e=>set("email",e.target.value.trim())} placeholder="you@gmail.com" autoComplete="email" required/></label>
   <label className="wide">House Address *<textarea value={form.address} onChange={e=>set("address",e.target.value)} placeholder="House no. / street / locality" required/></label>
+  <label style={{background:"linear-gradient(135deg,#ecfdf5,#fffdf8)",border:"1px solid #a7d7c5",borderRadius:"16px",padding:"12px 14px",boxShadow:"0 6px 18px rgba(20,80,58,.08)"}}>Delivery City *<select style={{marginTop:"8px",border:"1.5px solid #34a853",borderRadius:"12px",padding:"12px",fontWeight:700,background:"#fff"}} value={form.city} onChange={async e=>{const city=e.target.value;set("city",city);if(onCityChange)onCityChange(city);const r=await fetchQuote(items,city,coupon?coupon.code:"",form.pin);if(r.ok&&onPricesUpdated)onPricesUpdated(r.quote);}} required><option value="">Select city</option>{DEFAULT_OFFER_LOCATIONS.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+  <label style={{background:"linear-gradient(135deg,#fff7ed,#fffdf8)",border:"1px solid #f2c894",borderRadius:"16px",padding:"12px 14px",boxShadow:"0 6px 18px rgba(180,83,9,.08)"}}>PIN Code *<input style={{marginTop:"8px",border:"1.5px solid #e8930c",borderRadius:"12px",padding:"12px",fontWeight:700,letterSpacing:"2px",background:"#fff"}} value={form.pin} onChange={e=>set("pin",e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="6 digit PIN code" inputMode="numeric" maxLength={6} required/></label>
+  {form.city&&form.pin.length===6&&!pinMatchesCity(form.city,form.pin)&&<p className="coupon-err wide" style={{margin:0}}>This PIN code does not match {form.city}. Please check your delivery city and PIN code.</p>}
   
 </div>
 <p style={{fontSize:"12px",lineHeight:"1.6",color:"#687773",background:"#fdf6ec",border:"1px solid rgba(15,61,58,.12)",padding:"10px 12px",marginTop:"14px"}}><b>Note:</b> No documents are required right now. We will collect the required documents from you on WhatsApp after your order is placed. Your order confirmation will be sent to your email.</p>
@@ -3020,8 +3173,9 @@ function Checkout({items,onClose,onSuccess,user,location=""}) {
         <div style={{display:"grid",gap:"4px",fontSize:"13px",color:"#444",minWidth:"230px"}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>Rent Amount</span><span>{money(total)}</span></div>
           {coupon&&<div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>Coupon Discount ({coupon.code})</span><span style={{color:"#16a34a",fontWeight:600}}>{money(discountAmount)}</span></div>}
-          <div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>GST ({gstRate}%)</span><span>+ {money(gstAmount)}</span></div>
+          {gstRate>0&&<div style={{display:"flex",justifyContent:"space-between",gap:"20px"}}><span>GST ({gstRate}%)</span><span>+ {money(gstAmount)}</span></div>}
           <div style={{display:"flex",justifyContent:"space-between",gap:"20px",alignItems:"baseline",borderTop:"1px solid #ddd",paddingTop:"6px"}}><span style={{color:"#222",fontWeight:"600"}}>Total Amount</span><strong style={{color:"#16a34a",fontSize:"17px"}}>{money(grandTotal)}</strong></div>
+          <div style={{fontSize:"11px",color:"#687773"}}>GST is calculated from your delivery city and PIN code.</div>
           <div style={{marginTop:"4px",display:"inline-flex",alignItems:"center",gap:"6px",background:"#e7f6ec",color:"#15803d",border:"1px solid #bbf7d0",borderRadius:"999px",padding:"4px 10px",fontSize:"12px",fontWeight:"600",width:"fit-content"}}>🚚 Free delivery in NCR </div>
         </div>
 
@@ -3029,15 +3183,35 @@ function Checkout({items,onClose,onSuccess,user,location=""}) {
 
 
     </div>
-      <button className="dark-btn" onClick={()=>{
-  if(!form.name.trim()||!form.phone||!form.address.trim()||!form.email.trim()){alert("Please fill all the details.");return;}
+      {priceNotice&&<p className="coupon-err" style={{margin:"0 0 8px"}}>{priceNotice}</p>}
+      {priceCheck.state==="checking"&&<p style={{margin:"0 0 8px",fontSize:"13px",color:"#555"}}>Checking latest prices…</p>}
+      {(priceCheck.state==="offline"||priceCheck.state==="invalid")&&<p className="coupon-err" style={{margin:"0 0 8px"}}>{priceCheck.message} {priceCheck.state==="offline"?"Orders cannot be placed right now.":""} <button type="button" className="coupon-remove" onClick={runPriceCheck}>Retry</button></p>}
+      <button className="dark-btn" disabled={priceCheck.state!=="ok"||confirming} style={priceCheck.state!=="ok"||confirming?{opacity:.6,cursor:"not-allowed"}:undefined} onClick={async()=>{
+  if(confirming) return;
+  if(!form.name.trim()||!form.phone||!form.address.trim()||!form.email.trim()||!form.city||!form.pin){alert("Please fill all the details.");return;}
+  if(!pinMatchesCity(form.city,form.pin)){alert("This PIN code does not match "+form.city+". Please check your delivery city and PIN code.");return;}
 
   if(!/^[6-9]\d{9}$/.test(form.phone)){alert("Please enter a valid 10 digit mobile number.");return;}
 
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())){alert("Please enter a valid email address.");return;}
 
-  onSuccess({...form,email:form.email.trim().toLowerCase(),rentTotal:total,gstAmount:gstAmount,gstRate:gstRate,totalAmount:grandTotal,couponCode:coupon?coupon.code:"",couponDiscount:discountAmount});
-}}>Confirm Order (Cash on Delivery) <Icon name="arrow" size={17}/></button>
+  // Final price check with the server right before placing the order
+  setConfirming(true);
+  const r=await fetchQuote(items,form.city,coupon?coupon.code:"",form.pin);
+  if(!r.ok){ setConfirming(false); setPriceCheck({state:r.offline?"offline":"invalid",message:r.message}); alert(r.message+(r.offline?" Please try again in a moment.":"")); return; }
+  const q=r.quote;
+  if(applyQuoteToItems(items,q)!==items||q.totalAmount!==grandTotal){
+    if(onPricesUpdated) onPricesUpdated(q);
+    setConfirming(false);
+    setPriceNotice("Prices were updated to the latest rates. Please review your order and confirm again.");
+    alert("Prices were updated to the latest rates. Please review your order and confirm again.");
+    return;
+  }
+  // Stay disabled while the order saves and mails go out, so extra clicks
+  // cannot place duplicate orders. Re-enable only if placing fails.
+  const placed=await onSuccess({...form,email:form.email.trim().toLowerCase(),rentTotal:q.rentTotal,gstAmount:q.gstAmount,gstRate:q.gstRate,totalAmount:q.totalAmount,couponCode:q.couponCode||"",couponDiscount:q.couponDiscount,deliveryLocation:form.city});
+  if(placed===false) setConfirming(false);
+}}>{confirming?"Placing your order…":"Confirm Order (Cash on Delivery)"} <Icon name="arrow" size={17}/></button>
 
     </div>
   </div></div>;
@@ -3063,7 +3237,7 @@ function RentalDetailsModal({r,onClose,onCancel,onDelivery}) {
       <h2><PreName name={r.name}/></h2>
       <div className="rental-detail-top">
         <img src={r.image} alt={r.name}/>
-        <div><span className={`status ${r.status==='Cancelled'?'cancelled':''}`}>{r.status||"Active"}</span><p>Order #{r.order||"—"}</p><b>{money(totalWithGst)}</b><small>{r.duration||r.rentalMonths||3} month rental · Quantity {r.qty||1}</small><small>{couponDiscount>0?`Rent ${money(rentTotal)} \u2212 Coupon ${money(couponDiscount)} + GST (18%) ${money(gstAmount)} \u00b7 Incl. GST`:`Rent ${money(rentTotal)} + GST (18%) ${money(gstAmount)} \u00b7 Incl. GST`}</small></div>
+        <div><span className={`status ${r.status==='Cancelled'?'cancelled':''}`}>{r.status||"Active"}</span><p>Order #{r.order||"—"}</p><b>{money(totalWithGst)}</b><small>{r.duration||r.rentalMonths||3} month rental · Quantity {r.qty||1}</small><small>{gstAmount>0?(couponDiscount>0?`Rent ${money(rentTotal)} \u2212 Coupon ${money(couponDiscount)} + GST (18%) ${money(gstAmount)} \u00b7 Incl. GST`:`Rent ${money(rentTotal)} + GST (18%) ${money(gstAmount)} \u00b7 Incl. GST`):(couponDiscount>0?`Rent ${money(rentTotal)} \u2212 Coupon ${money(couponDiscount)}`:`Rent ${money(rentTotal)}`)}</small></div>
       </div>
       <div className="rental-detail-grid">
         <div><span>Customer</span><b>{r.customerName||"—"}</b></div>
@@ -3104,16 +3278,12 @@ function Rentals({user,setPage,onLogout}) {
       const backendRentals = await getBackendJSON(`${API_URL}/api/rentals?email=${encodeURIComponent(user.email)}`, true);
       if(cancelled || !Array.isArray(backendRentals)) return;
       const mine = backendRentals.filter(r=>(r.customerEmail||"").toLowerCase()===user.email.toLowerCase());
-      const localMine = getStorage("fitrent_rentals",[]).filter(r=>(r.customerEmail||"").toLowerCase()===user.email.toLowerCase() || !r.customerEmail);
-      const merged = [...mine];
-      localMine.forEach(lr=>{ if(!merged.some(mr=>(mr.id && lr.id && String(mr.id)===String(lr.id)) || (mr.order===lr.order && mr.name===lr.name))) merged.push(lr); });
-      // A local order that never reached the server (server failed at checkout time),
-      // send it again now — so the admin sees it too. An order that is already on the backend
-      // is not sent again, otherwise it would become a duplicate.
-      const missing = localMine.filter(lr=>!mine.some(mr=>(mr.id && lr.id && String(mr.id)===String(lr.id)) || (mr.order===lr.order && mr.name===lr.name)));
-      if(missing.length) syncRentalsToBackend(missing).catch(()=>{});
-      setRentals(merged);
-      localStorage.setItem("fitrent_rentals", JSON.stringify(merged));
+      // The backend is the source of truth. A local copy that is not on the
+      // server was deleted by the admin — never send it back, otherwise the
+      // deleted order comes back. Checkout already requires the server, so
+      // a real new order is always saved there first.
+      setRentals(mine);
+      localStorage.setItem("fitrent_rentals", JSON.stringify(mine));
     })();
     return ()=>{cancelled=true};
   },[user?.email]);
@@ -3153,7 +3323,7 @@ function Rentals({user,setPage,onLogout}) {
       {rentals.filter(r=>r.status!=="Cancelled").length===0 ? <div className="empty rentals-empty"><div>🏋️</div><h2>No rentals yet</h2><p>Your active and completed rentals will appear here.</p><button className="dark-btn" onClick={()=>setPage("shop")}>Browse Equipment</button></div> :
       <div className="rental-list">{rentals.filter(r=>r.status!=="Cancelled").map((r,idx)=><div className="rental-card" key={`${r.id||"r"}-${r._id||""}-${r.name||""}-${idx}`}>
         <img src={r.image} alt={r.name}/>
-        <div><span className={`status ${r.status==='Cancelled'?'cancelled':''}`}>{r.status||"Active"}</span><h3><PreName name={r.name}/></h3><p>{(()=>{const base=(Number(r.rentTotal)||0)-(Number(r.couponDiscount)||0);const mult=Number(r.totalAmount)>0&&base>0?1+(Number(r.gstAmount)||0)/base:1.18;return money(Math.round(Number(r.rentalPrice||r.price||0)*(r.qty||1)*mult));})()} · {r.duration||r.rentalMonths||3} month rental · Qty {r.qty||1} · Incl. GST</p><small>Order #{r.order||"—"}</small></div>
+        <div><span className={`status ${r.status==='Cancelled'?'cancelled':''}`}>{r.status||"Active"}</span><h3><PreName name={r.name}/></h3><p>{(()=>{const base=(Number(r.rentTotal)||0)-(Number(r.couponDiscount)||0);const mult=Number(r.totalAmount)>0&&base>0?1+(Number(r.gstAmount)||0)/base:1.18;return money(Math.round(Number(r.rentalPrice||r.price||0)*(r.qty||1)*mult));})()} · {r.duration||r.rentalMonths||3} month rental · Qty {r.qty||1}{(Number(r.gstAmount)||0)>0?" · Incl. GST":""}</p><small>Order #{r.order||"—"}</small></div>
         <div className="rental-card-actions"><button className="outline-btn" onClick={()=>setSelectedRental(r)}>View Details</button>{r.status!=='Cancelled'&&<button className="outline-btn" onClick={()=>setDeliveryRental(r)}>{getDeliveryPrefs(r.order)?"Update Delivery Details":"Add Delivery Details"}</button>}</div>
       </div>)}</div>}
     </section>
@@ -3355,7 +3525,7 @@ function Contact(){
     </section>
     <aside className="contact-collage" aria-label="InHouseGym equipment gallery">
       <div className="contact-shot"><img src="/assets/t-590.png" alt="Treadmill equipment"/></div>
-      <div className="contact-shot"><img src="/assets/ct-504.png" alt="Cross trainer equipment"/></div>
+      <div className="contact-shot"><img src="/assets/ct-504.jpg" alt="Cross trainer equipment"/></div>
       <div className="contact-shot"><img src="/assets/spin-bike-c22.jpg" alt="Exercise bike equipment"/></div>
     </aside>
   </main>;
@@ -3584,7 +3754,10 @@ function AdminDashboard({
   detailsText:"",
   specsText:"",
   popular:false,
-  enabled:true
+  enabled:true,
+  highlightText:"",
+  highlightStyle:"ribbon",
+  highlightTheme:"normal"
 };
   const [form,setForm]=useState(emptyForm);
   const [serverRentals,setServerRentals]=useState(null);
@@ -3594,24 +3767,19 @@ function AdminDashboard({
 
   const [serverUsers,setServerUsers]=useState(null);
   // The admin dashboard fetches data from the backend, so the admin sees everything on any device.
-  // First time: it also migrates the laptop's old local data to the backend, so old data is not lost.
   useEffect(()=>{
     let cancelled=false;
     (async()=>{
-      const localRentals=getStorage("fitrent_rentals",[]);
       const localUsers=getStorage("fitrent_users",[]);
       const backendRentals=await getBackendJSON(`${API_URL}/api/rentals`, true);
       const backendUsers=await getBackendJSON(`${API_URL}/api/users`, true);
       if(cancelled) return;
       let finalRentals = Array.isArray(backendRentals) ? backendRentals : null;
       let finalUsers = Array.isArray(backendUsers) ? backendUsers : null;
-      if(Array.isArray(backendRentals)){
-        const missingRentals=localRentals.filter(lr=>!backendRentals.some(sr=>(sr.id && lr.id && String(sr.id)===String(lr.id)) || (sr.order && lr.order && sr.order===lr.order && sr.name===lr.name)));
-        if(missingRentals.length){
-          await callApi("POST", `${API_URL}/api/rentals/migrate`, missingRentals, true);
-          finalRentals=[...backendRentals, ...missingRentals];
-        }
-      }
+      // Do NOT migrate local rentals back to the server here. That one-time
+      // migration is done; running it on every admin load resurrects orders
+      // the admin deleted, because a stale local copy looks "missing".
+      // The server list is final and replaces the local copy below.
       if(Array.isArray(backendUsers)){
         const missingUsers=localUsers.filter(lu=>!backendUsers.some(su=>(su.email||"").toLowerCase()===(lu.email||"").toLowerCase()));
         if(missingUsers.length){
@@ -3682,6 +3850,9 @@ setForm({
   enabled:p.enabled !== false,
   stockStatus:p.stockStatus || "in_stock",
   availableFrom:p.availableFrom || "",
+  highlightText:p.highlightText || "",
+  highlightStyle:p.highlightStyle || "ribbon",
+  highlightTheme:p.highlightTheme || "normal",
   imagesText:(p.images||[]).join("\n"),
   detailsText:(p.details||[]).join("\n"),
   specsText:(p.specs||[]).map(x=>`${x.label}: ${x.value}`).join("\n")
@@ -3728,6 +3899,9 @@ enabled:form.enabled !== false,
 
 stockStatus:form.stockStatus || "in_stock",
 availableFrom:form.stockStatus==="returning" ? (form.availableFrom || "") : "",
+highlightText:(form.highlightText||"").trim(),
+highlightStyle:form.highlightStyle || "ribbon",
+highlightTheme:form.highlightTheme || "normal",
 
 details:(form.detailsText||"").split("\n").map(x=>x.trim()).filter(Boolean),
 
@@ -3756,6 +3930,31 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
 
   onDeleteProduct(id);
 };
+  // Delete on the server, then re-fetch the server list and trust only that.
+  // A 404 alone is NOT proof of deletion: it also happens when the DELETE
+  // route is missing on the backend or the id does not match a server row,
+  // and treating it as success is why deleted orders kept coming back.
+  const deleteRentalOnServer = async (rental) => {
+    const backendId = rental._id || rental.id;
+    if (!backendId) return { ok: true, status: 0 };
+    let res = await callApi("DELETE", `${API_URL}/api/rentals/${encodeURIComponent(backendId)}`, undefined, true);
+    if (!res || !res.ok) {
+      // Render cold start: the first request can fail while waking the server — try once more.
+      await new Promise(r=>setTimeout(r,2000));
+      res = await callApi("DELETE", `${API_URL}/api/rentals/${encodeURIComponent(backendId)}`, undefined, true);
+    }
+    return { ok: Boolean(res && res.ok), status: res ? res.status : 0 };
+  };
+  // After deleting, reload the list from the server. Returns the rentals
+  // from `targets` that are STILL on the server (delete did not happen),
+  // or null when the server list could not be fetched at all.
+  const verifyRentalsDeleted = async (targets) => {
+    const fresh = await getBackendJSON(`${API_URL}/api/rentals`, true);
+    if (!Array.isArray(fresh)) return null;
+    setServerRentals(fresh);
+    try { localStorage.setItem("fitrent_rentals", JSON.stringify(fresh)); } catch(e) {}
+    return targets.filter(t => fresh.some(r => sameRentalRow(r, t)));
+  };
   const removeRental = async (index) => {
   const rental = rentals[index];
   if (!rental) return;
@@ -3766,26 +3965,21 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
 
   if (!confirmed) return;
 
-  // Delete first on the server — if that fails, keep the order and tell the admin.
-  // Otherwise it disappears now and comes back on the next load (the server still has it).
-  const backendId = rental._id || rental.id;
-  if (backendId) {
-    let res = await callApi("DELETE", `${API_URL}/api/rentals/${encodeURIComponent(backendId)}`, undefined, true);
-    if (!res || !res.ok) {
-      // Render cold start: the first request can fail while waking the server — try once more.
-      await new Promise(r=>setTimeout(r,2000));
-      res = await callApi("DELETE", `${API_URL}/api/rentals/${encodeURIComponent(backendId)}`, undefined, true);
-    }
-    // 404 means it is already gone from the server — local delete is still correct.
-    if (!res || !(res.ok || res.status===404)) {
-      alert("Order delete nahi ho paya — server se delete nahi hua. Please dobara try karo.");
+  const result = await deleteRentalOnServer(rental);
+  const stillThere = await verifyRentalsDeleted([rental]);
+  if (stillThere === null) {
+    // Server list unreachable: only remove locally if DELETE itself succeeded.
+    if (!result.ok) {
+      alert(`Order delete nahi ho paya — server ne ${result.status || "koi"} response diya. Order list me rahega.`);
       return;
     }
+    const updatedLocal = getStorage("fitrent_rentals", []).filter(x=>!sameRentalRow(x, rental));
+    localStorage.setItem("fitrent_rentals", JSON.stringify(updatedLocal));
+    if (serverRentals) setServerRentals(serverRentals.filter(r=>!sameRentalRow(r, rental)));
+  } else if (stillThere.length) {
+    alert(`Order delete nahi ho paya — server par abhi bhi hai (DELETE response: ${result.status || "none"}). Backend me DELETE /api/rentals route check karo.`);
+    return;
   }
-  const currentRentals = getStorage("fitrent_rentals", []);
-  const updatedLocal = currentRentals.filter(x=>!((x._id && rental._id && String(x._id)===String(rental._id)) || (x.id && rental.id && String(x.id)===String(rental.id)) || (x.order===rental.order && x.name===rental.name)));
-  localStorage.setItem("fitrent_rentals", JSON.stringify(updatedLocal));
-    if (serverRentals) setServerRentals(serverRentals.filter(r=>rentalKey(r)!==rentalKey(rental)));
   refreshAdminData(v => v + 1);
 };
 
@@ -3795,24 +3989,15 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
     if(selectedRentals.length===0) return;
     if(!window.confirm(`Delete ${selectedRentals.length} order${selectedRentals.length>1?"s":""}? This cannot be undone.`)) return;
     const toDelete=rentals.filter(r=>selectedRentals.includes(rentalKey(r)));
-    const failed=[];
     for(const rental of toDelete){
-      const backendId=rental._id||rental.id;
-      if(!backendId) continue;
-      let res=await callApi("DELETE", `${API_URL}/api/rentals/${encodeURIComponent(backendId)}`, undefined, true);
-      if(!res||!res.ok){
-        await new Promise(r=>setTimeout(r,2000));
-        res=await callApi("DELETE", `${API_URL}/api/rentals/${encodeURIComponent(backendId)}`, undefined, true);
-      }
-      // 404 means it is already gone from the server — local delete is still correct.
-      if(!res||!(res.ok||res.status===404)) failed.push(rentalKey(rental));
+      await deleteRentalOnServer(rental);
     }
-    const deletedKeys=selectedRentals.filter(k=>!failed.includes(k));
-    if(failed.length) alert(`${failed.length} order${failed.length>1?"s":""} server se delete nahi ho paye — woh list me rahenge. Please dobara try karo.`);
-    const currentRentals=getStorage("fitrent_rentals",[]);
-    const updatedLocal=currentRentals.filter(x=>!deletedKeys.includes(rentalKey(x)));
-    localStorage.setItem("fitrent_rentals",JSON.stringify(updatedLocal));
-    if(serverRentals) setServerRentals(serverRentals.filter(r=>!deletedKeys.includes(rentalKey(r))));
+    const stillThere=await verifyRentalsDeleted(toDelete);
+    if(stillThere===null){
+      alert("Server se list dobara nahi mili — page refresh karke check karo ki orders delete hue ya nahi.");
+    } else if(stillThere.length){
+      alert(`${stillThere.length} order${stillThere.length>1?"s":""} server se delete nahi ho paye — woh list me rahenge. Backend me DELETE /api/rentals route check karo.`);
+    }
     setSelectedRentals([]);
     refreshAdminData(v => v + 1);
   };
@@ -4072,6 +4257,11 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
             <label className="af-toggle"><input type="checkbox" checked={form.enabled !== false} onChange={e=>update("enabled",e.target.checked)}/><span className="af-sw"/><div><b>Show to customers</b><small>Turn off to hide this equipment from the website.</small></div></label>
             <label className="af-toggle"><input type="checkbox" checked={form.popular === true} onChange={e=>update("popular",e.target.checked)}/><span className="af-sw"/><div><b>⭐ Popular on Home page</b><small>Also show it in the Popular Equipment section.</small></div></label>
           </div>
+                  <div className="af-grid" style={{marginTop:"14px"}}>
+            <label className="af-field af-wide"><span>Highlight text <small>(shown on the card, leave empty to hide)</small></span><input value={form.highlightText||""} onChange={e=>update("highlightText",e.target.value)} placeholder="e.g. Only 2 left / New Year Deal"/></label>
+            <label className="af-field"><span>Highlight style</span><select value={form.highlightStyle||"ribbon"} onChange={e=>update("highlightStyle",e.target.value)}><option value="ribbon">1. Diagonal Ribbon</option><option value="badge">2. Photo Badge</option><option value="box">3. Bottom Callout Box</option><option value="strip">4. Full-Width Photo Strip</option></select></label>
+            <label className="af-field"><span>Festival theme</span><select value={form.highlightTheme||"normal"} onChange={e=>update("highlightTheme",e.target.value)}><option value="normal">Normal</option><option value="new_year">New Year</option><option value="diwali">Diwali</option><option value="christmas">Christmas</option><option value="holi">Holi</option><option value="rakhi">Rakhi</option><option value="independence">Independence Day</option><option value="sale">Sale</option><option value="premium">Premium</option></select></label>
+          </div>
         </section>
 
         <section className="af-step">
@@ -4091,10 +4281,11 @@ images:(form.imagesText||"").split("\n").map(x=>x.trim()).filter(Boolean)
           <span className="admin4-label">LIVE PREVIEW</span>
           <div className="af-card">
             <span className={"af-chip "+stockNow[1]}>{stockNow[0]}</span>
-            <div className="af-card-img">{form.image?<img src={form.image} alt="Preview"/>:<div><span>📷</span><small>Photo will show here</small></div>}</div>
+            <div className="af-card-img" style={{position:"relative",overflow:"hidden"}}>{form.image?<img src={form.image} alt="Preview"/>:<div><span>📷</span><small>Photo will show here</small></div>}<HighlightBadge p={form} place="photo"/></div>
             <strong>{form.name||"Product name"}</strong>
             <small className="af-card-cat">{catLabel}{form.maxWeight?` · up to ${form.maxWeight} kg`:""}</small>
             {form.meta&&<small className="af-card-meta">{form.meta}</small>}
+            <HighlightBadge p={form} place="box"/>
             <div className="af-card-price">{p1>0?money(p1):"₹0"}<small> / month</small></div>
           </div>
           <div className="af-check">
@@ -4752,20 +4943,83 @@ function AdminAuth({onClose,onLogin}) {
   return <div className="modal-backdrop" onMouseDown={e=>e.target===e.currentTarget&&onClose()}><div className="auth-card admin-login-card"><button className="modal-close" onClick={onClose}><Icon name="close"/></button><Logo/><span className="section-kicker">ADMIN ACCESS</span><h2>Admin Login</h2><p className="admin-login-note">Use the admin account to manage equipment on this demo website.</p><form onSubmit={submit} autoComplete="off"><label>Admin Email<input type="email" name="admin-login-email" value={email} onChange={e=>setEmail(e.target.value)} onFocus={e=>e.currentTarget.removeAttribute("readonly")} autoComplete="off" readOnly required/></label><label>Password<input type="password" name="admin-login-password" value={pass} onChange={e=>setPass(e.target.value)} onFocus={e=>e.currentTarget.removeAttribute("readonly")} placeholder="Enter admin password" autoComplete="new-password" readOnly required/></label>{error&&<div className="admin-error">{error}</div>}<button className="dark-btn full" type="submit">Open Admin Dashboard <Icon name="arrow" size={16}/></button></form><div className="demo-note">Demo admin: admin@inhousegym.com · Password: admin123</div></div></div>;
 }
 
+// Admin-only bar: explicit Save / Discard for catalog changes, plus catalog backups with Restore.
+function AdminCatalogBar({ pending, showBackups, onSave, onDiscard, loadBackups, onRestore }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [open, setOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [list, setList] = useState(null);
+  // After a successful Save the bar shows "Saved to server." briefly, then
+  // disappears on its own — it must not stay on screen with no pending change.
+  useEffect(() => {
+    if (!msg || pending) return;
+    const t = setTimeout(() => { setMsg(""); setMenu(false); }, 3000);
+    return () => clearTimeout(t);
+  }, [msg, pending]);
+  const fmt = t => { try { return new Date(t).toLocaleString("en-IN"); } catch (e) { return String(t); } };
+  const save = async () => {
+    setBusy(true); setMsg("");
+    let r = await onSave(false);
+    if (!r.ok && r.shrink) {
+      if (window.confirm("Warning: this save will reduce products from " + r.existingCount + " to " + r.incomingCount + ". Save anyway?")) r = await onSave(true);
+      else { setBusy(false); return; }
+    }
+    setBusy(false);
+    setMsg(r.ok ? "Saved to server." : (r.message || "Could not save."));
+  };
+  const toggleBackups = async () => {
+    const next = !open; setOpen(next); setMsg("");
+    if (next) setList(await loadBackups());
+  };
+  const restore = async b => {
+    if (!window.confirm("Restore the catalog from " + fmt(b.updatedAt) + " (" + b.count + " products)? The current live catalog is backed up first.")) return;
+    setBusy(true); setMsg("");
+    const r = await onRestore(b.key);
+    setBusy(false);
+    setMsg(r.ok ? "Restored " + r.count + " products." : (r.message || "Restore failed."));
+    if (r.ok) setOpen(false);
+  };
+  if (!pending && !msg && !open) return null;
+  const btn = { border: "none", borderRadius: 8, padding: "8px 14px", fontWeight: 700, cursor: "pointer", fontSize: 14 };
+  return (
+    <div style={{ position: "fixed", left: 12, right: 12, bottom: 12, zIndex: 99999, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+      <div style={{ pointerEvents: "auto", maxWidth: 560, width: "100%", background: "#14503a", color: "#fff", borderRadius: 12, padding: "10px 14px", boxShadow: "0 6px 24px rgba(0,0,0,.3)", fontSize: 14 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+          <span style={{ flex: 1, minWidth: 140 }}>{pending ? "Unsaved catalog changes" : (msg || "Catalog is saved")}</span>
+          {pending && <button type="button" disabled={busy} onClick={save} style={{ ...btn, background: "#fff", color: "#14503a" }}>{busy ? "Saving..." : "Save"}</button>}
+          {pending && <button type="button" disabled={busy} onClick={() => { if (window.confirm("Discard all unsaved changes?")) onDiscard(); }} style={{ ...btn, background: "transparent", color: "#fff", border: "1px solid #fff" }}>Discard</button>}
+          {showBackups && <button type="button" aria-label="More options" onClick={() => setMenu(!menu)} style={{ ...btn, background: "transparent", color: "#fff", border: "1px solid #fff" }}>More {"\u25BE"}</button>}
+          {showBackups && menu && <button type="button" disabled={busy} onClick={() => { setMenu(false); toggleBackups(); }} style={{ ...btn, background: "transparent", color: "#fff", border: "1px solid #fff" }}>Backups</button>}
+        </div>
+        {pending && msg && <div style={{ marginTop: 6, opacity: .9 }}>{msg}</div>}
+        {open && <div style={{ marginTop: 10, maxHeight: 220, overflowY: "auto", background: "rgba(255,255,255,.1)", borderRadius: 8, padding: 8 }}>
+          {list === null && <div>Loading backups...</div>}
+          {list && list.length === 0 && <div>No backups yet.</div>}
+          {list && list.map(b => (
+            <div key={b.key} style={{ display: "flex", gap: 8, alignItems: "center", padding: "4px 0" }}>
+              <span style={{ flex: 1 }}>{fmt(b.updatedAt)} - {b.count} products</span>
+              <button type="button" disabled={busy} onClick={() => restore(b)} style={{ ...btn, padding: "5px 10px", background: "#fff", color: "#14503a" }}>Restore</button>
+            </div>
+          ))}
+        </div>}
+      </div>
+    </div>
+  );
+}
+
 function App(){
   const route0=useRef(parseRoute(window.location.pathname));
   const [page,setPage]=useState(()=>route0.current.page),[shopCategory,setShopCategory]=useState("All Equipment"),[user,setUser]=useState(()=>{const saved=getStorage("fitrent_user",null); const accounts=getStorage("fitrent_users",[]); return saved && accounts.some(a=>(a.email||"").toLowerCase()===(saved.email||"").toLowerCase()) ? saved : null;}),[admin,setAdmin]=useState(()=>getStorage(ADMIN_STORAGE_KEY,null)),[cart,setCart]=useState(()=>getStorage("fitrent_cart",[])),[checkoutItems,setCheckoutItems]=useState([]),[auth,setAuth]=useState(null),[authPurpose,setAuthPurpose]=useState(null),[pendingRent,setPendingRent]=useState(null),[showCart,setShowCart]=useState(false),[checkout,setCheckout]=useState(false),[selected,setSelected]=useState(null),[catalog,setCatalog]=useState(() => {
   const stored = getStorage(PRODUCT_STORAGE_KEY, null);
-  const storedProducts = Array.isArray(stored) ? stored : [];
+  const storedProducts = restoreMissingProductImages(Array.isArray(stored) ? stored : []);
   const deletedIds = new Set(getStorage(DELETED_PRODUCT_STORAGE_KEY, []));
   const storedIds = new Set(storedProducts.map(p => p.id));
 
   // Keep saved admin changes, add newly shipped default products,
   // but never bring back equipment that the admin deleted.
-  const merged = [
-    ...storedProducts,
-    ...products.filter(p => !storedIds.has(p.id) && !deletedIds.has(p.id))
-  ];
+  // No hardcoded default prices: the catalog comes only from the last copy received from the server.
+  const merged = storedProducts.filter(p => !deletedIds.has(p.id));
 
   return merged.map(p => ({
     ...p,
@@ -4787,7 +5041,7 @@ const deleteProduct = (id) => {
     const updated = prev.filter(p => p.id !== id);
 
     // Save immediately so the deletion survives refresh.
-    try{ localStorage.setItem(PRODUCT_STORAGE_KEY, JSON.stringify(updated)); }catch(e){}
+    saveCatalogCache(updated);
 
     // Update any other open tab/window.
     window.dispatchEvent(
@@ -4905,9 +5159,14 @@ useEffect(()=>{
 
   // Even if storage is full, the page must not go blank — the local copy is only a cache,
   // the real save happens on the backend, so silently continue on error.
-  useEffect(()=>{try{localStorage.setItem(PRODUCT_STORAGE_KEY,JSON.stringify(catalog))}catch(e){console.warn("Local catalog copy save nahi ho payi (storage full?), backend save chalta rahega.",e)}},[catalog]);
+  useEffect(()=>{saveCatalogCache(catalog)},[catalog]);
   // ---------- Backend sync: latest data from the server on load, send to the server on admin save ---------
   const backendReady = useRef(false);
+  const serverCatalogLoaded = useRef(false);
+  const savedCatalogJson = useRef(null);
+  const offerLoaded = useRef(false);
+  const policyLoaded = useRef(false);
+  const [pendingCatalog,setPendingCatalog] = useState(false);
   const catalogTouched = useRef(false);
   const firstCatalogRun = useRef(true);
   useEffect(() => {
@@ -4917,23 +5176,39 @@ useEffect(()=>{
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      let data = null;
+      // Render free servers sleep; wake-up can take up to a minute, so keep trying.
+      for (let attempt = 0; attempt < 15 && !cancelled; attempt++) {
+        try {
+          const res = await fetch(`${API_URL}/api/products`);
+          if (res.ok) { data = await res.json(); if (Array.isArray(data)) break; }
+        } catch (e) { /* server asleep — try again */ }
+        await new Promise(r => setTimeout(r, 4000));
+      }
+      if (!cancelled && Array.isArray(data) && data.length === 0 && !catalogTouched.current) {
+        // Empty data from the server: show the starter list but NEVER save it
+        // back (serverCatalogLoaded stays false), so it cannot overwrite the database.
+        setCatalog(products.map(p => ({ ...p, popular: p.popular ?? false, enabled: p.enabled ?? true })));
+      }
       try {
-        const res = await fetch(`${API_URL}/api/products`);
-        const data = await res.json();
         if (!cancelled && !catalogTouched.current && Array.isArray(data) && data.length) {
-          const deletedIds = new Set(getStorage(DELETED_PRODUCT_STORAGE_KEY, []));
-          const serverCatalog = data
-            .filter(p => !deletedIds.has(p.id))
-            .map(p => ({ ...p, popular: p.popular ?? false, enabled: p.enabled ?? true }));
+          // The server is the source of truth. A browser-side "deleted" list must
+          // never hide server products (a later Save would delete them for good).
+          try { localStorage.removeItem(DELETED_PRODUCT_STORAGE_KEY); } catch (e) {}
+          const serverCatalog = restoreMissingProductImages(data
+            .map(p => ({ ...p, popular: p.popular ?? false, enabled: p.enabled ?? true })));
           if (serverCatalog.length) {
+            serverCatalogLoaded.current = true;
+            savedCatalogJson.current = JSON.stringify(serverCatalog);
             setCatalog(serverCatalog);
-            localStorage.setItem(PRODUCT_STORAGE_KEY, JSON.stringify(serverCatalog));
+            saveCatalogCache(serverCatalog);
           }
         }
       } catch (e) { /* backend offline — local data chalega */ }
       try {
         const res2 = await fetch(`${API_URL}/api/offer`);
-        const offerData = await res2.json();
+        const offerData = res2.ok ? await res2.json() : null;
+        if (res2.ok) offerLoaded.current = true;
         if (!cancelled && offerData) {
           const syncedOffer=normalizeOfferData(offerData);
           setOffer(syncedOffer);
@@ -4942,7 +5217,8 @@ useEffect(()=>{
       } catch (e) { /* ignore */ }
       try {
         const res3 = await fetch(`${API_URL}/api/return-policy`);
-        const policyData = await res3.json();
+        const policyData = res3.ok ? await res3.json() : null;
+        if (res3.ok) policyLoaded.current = true;
         if (!cancelled && policyData && typeof policyData==="object") {
           setReturnPolicy(prev=>({...prev,...policyData,title:policyData.title||prev.title||"Easy Returns",message:policyData.message||prev.message||""}));
           localStorage.setItem(RETURN_POLICY_STORAGE_KEY, JSON.stringify(policyData));
@@ -4953,28 +5229,89 @@ useEffect(()=>{
     return () => { cancelled = true; };
   }, []);
   useEffect(()=>{
-    const reprice=(items)=>items.map(item=>{
-      const duration=Number(item.duration||item.rentalMonths||3);
-      const durationPrice=duration===1?item.price:duration===3?(item.price3Month||item.price*3):(item.price6Month||item.price*6);
-      const basePrice=Number(item.rentalBasePrice ?? (item.selectedDuration?durationPrice:(item.price??item.rentalPrice)));
-      if(!Number.isFinite(basePrice)) return item;
-      const discount=getProductDiscount(item,offer,selectedLocation);
-      const rentalPrice=discount>0?Math.round(basePrice*(100-discount)/100):basePrice;
-      return item.rentalPrice===rentalPrice?item:{...item,rentalBasePrice:basePrice,rentalPrice};
-    });
+    // Base prices always come from the live catalog (never from old cart/browser data).
+    const reprice=(items)=>{
+      let changed=false;
+      const out=items.map(item=>{
+        const live=catalog.find(p=>String(p.id)===String(item.id));
+        if(!live) return item;
+        const duration=Number(item.duration||item.rentalMonths||3);
+        const basePrice=Number(duration===1?live.price:duration===3?(live.price3Month||live.price*3):(live.price6Month||live.price*6));
+        if(!Number.isFinite(basePrice)||basePrice<=0) return item;
+        const discount=getProductDiscount(live,offer,selectedLocation);
+        const rentalPrice=discount>0?Math.round(basePrice*(100-discount)/100):basePrice;
+        if(item.rentalPrice===rentalPrice&&item.rentalBasePrice===basePrice) return item;
+        changed=true;
+        return {...item,price:live.price,price3Month:live.price3Month,price6Month:live.price6Month,rentalBasePrice:basePrice,rentalPrice};
+      });
+      return changed?out:items;
+    };
     setCart(current=>reprice(current));
     setCheckoutItems(current=>reprice(current));
-  },[selectedLocation,offer]);
+  },[selectedLocation,offer,catalog]);
+  // Catalog changes are NOT saved automatically any more. The admin sees a
+  // "Save / Discard" bar and the catalog is sent to the server only on Save.
+  // Only a catalog that came from the server (then edited) can be saved.
   useEffect(() => {
-    if (!backendReady.current || !admin) return;
-    fetch(`${API_URL}/api/products`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", "x-admin-key": ADMIN_KEY },
-      body: JSON.stringify(catalog)
-    }).catch(() => {});
-  }, [catalog]);
+    if (!admin || !serverCatalogLoaded.current || savedCatalogJson.current === null) { setPendingCatalog(false); return; }
+    setPendingCatalog(JSON.stringify(catalog) !== savedCatalogJson.current);
+  }, [catalog, admin]);
   useEffect(() => {
-    if (!backendReady.current || !admin) return;
+    if (!pendingCatalog) return;
+    const warn = e => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pendingCatalog]);
+  const saveCatalogNow = async (allowShrink) => {
+    if (!serverCatalogLoaded.current) return { ok: false, message: "Latest catalog was not loaded from the server, so saving is disabled. Reload the page." };
+    const body = JSON.stringify(catalog);
+    try {
+      const res = await fetch(`${API_URL}/api/products`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "x-admin-key": ADMIN_KEY, ...(allowShrink ? { "x-allow-shrink": "1" } : {}) },
+        body
+      });
+      let data = null;
+      try { data = await res.json(); } catch (e) {}
+      if (res.ok) { savedCatalogJson.current = body; setPendingCatalog(false); return { ok: true, count: data && data.count }; }
+      if (res.status === 409 && data && data.error === "CATALOG_SHRINK_BLOCKED") return { ok: false, shrink: true, existingCount: data.existingCount, incomingCount: data.incomingCount };
+      return { ok: false, message: (data && data.error) || "Could not save. Please try again." };
+    } catch (e) { return { ok: false, message: "Server not reachable. Nothing was saved." }; }
+  };
+  const discardCatalogChanges = () => {
+    if (savedCatalogJson.current === null) return;
+    try { setCatalog(JSON.parse(savedCatalogJson.current)); setPendingCatalog(false); } catch (e) {}
+  };
+  const loadCatalogBackups = async () => {
+    try {
+      const r = await fetch(`${API_URL}/api/products/backups`, { headers: { "x-admin-key": ADMIN_KEY } });
+      const d = await r.json();
+      return Array.isArray(d) ? d : [];
+    } catch (e) { return []; }
+  };
+  const restoreCatalogBackup = async (key) => {
+    try {
+      const r = await fetch(`${API_URL}/api/products/restore`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-key": ADMIN_KEY },
+        body: JSON.stringify({ key })
+      });
+      let d = null;
+      try { d = await r.json(); } catch (e) {}
+      if (r.ok && d && Array.isArray(d.products)) {
+        const restored = d.products.map(p => ({ ...p, popular: p.popular ?? false, enabled: p.enabled ?? true }));
+        serverCatalogLoaded.current = true;
+        savedCatalogJson.current = JSON.stringify(restored);
+        setCatalog(restored);
+        setPendingCatalog(false);
+        return { ok: true, count: restored.length };
+      }
+      return { ok: false, message: (d && d.error) || "Restore failed." };
+    } catch (e) { return { ok: false, message: "Server not reachable. Nothing was restored." }; }
+  };
+  useEffect(() => {
+    // Only save after the current offer was loaded from the server (never a local default).
+    if (!backendReady.current || !offerLoaded.current || !admin) return;
     fetch(`${API_URL}/api/offer`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "x-admin-key": ADMIN_KEY },
@@ -4982,7 +5319,8 @@ useEffect(()=>{
     }).catch(() => {});
   }, [offer]);
   useEffect(() => {
-    if (!backendReady.current || !admin) return;
+    // Only save after the current policy was loaded from the server (never a local default).
+    if (!backendReady.current || !policyLoaded.current || !admin) return;
     fetch(`${API_URL}/api/return-policy`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "x-admin-key": ADMIN_KEY },
@@ -5061,22 +5399,26 @@ useEffect(()=>{
   useEffect(() => {
   const handleProductsUpdated = (event) => {
     if (Array.isArray(event.detail)) {
-      setCatalog(event.detail);
+      setCatalog(restoreMissingProductImages(event.detail));
     }
   };
 
   const handleStorageChange = (event) => {
     if (event.key === PRODUCT_STORAGE_KEY) {
+      // Once the catalog came from the server, another tab's browser copy (often
+      // slimmed, or removed when storage is full) must not replace it.
+      if (serverCatalogLoaded.current) return;
       try {
         const updated = JSON.parse(event.newValue || "[]");
+        if (!Array.isArray(updated) || updated.length === 0) return;
 
-        setCatalog(
+        setCatalog(restoreMissingProductImages(
           updated.map(p => ({
             ...p,
             popular: p.popular ?? false,
             enabled: p.enabled ?? true
           }))
-        );
+        ));
       } catch {
         // Ignore invalid localStorage data
       }
@@ -5158,7 +5500,11 @@ useEffect(()=>{
   const [orderDone,setOrderDone]=useState(null);
   const [orderInfo,setOrderInfo]=useState(null);
   const [orderSyncFailed,setOrderSyncFailed]=useState(false);
+  const placingOrderRef=useRef(false);
   const finish=async(customerDetails={})=>{
+    if(placingOrderRef.current) return false;
+    placingOrderRef.current=true;
+    try{
     const previousRentals=getStorage("fitrent_rentals",[]);
     const order={
     id:Date.now(),
@@ -5182,7 +5528,9 @@ useEffect(()=>{
     gstAmount:customerDetails.gstAmount||0,
     totalAmount:customerDetails.totalAmount||0,
     couponCode:customerDetails.couponCode||"",
-    couponDiscount:customerDetails.couponDiscount||0
+    couponDiscount:customerDetails.couponDiscount||0,
+    gstRate:customerDetails.gstRate!=null?Number(customerDetails.gstRate):undefined,
+    deliveryLocation:customerDetails.deliveryLocation||selectedLocation||""
   };
   // Guest checkout: create the account automatically so the customer can login and track the rental
   let guestAccount=null;
@@ -5191,7 +5539,7 @@ useEffect(()=>{
     if(guestAccount && (guestAccount.status==="created"||guestAccount.status==="exists")) order.customerEmail=guestAccount.email;
   }
   const previous=getStorage("fitrent_rentals",[]);
-  const newRentals=checkoutItems.map(item=>({...item,...order}));
+  const newRentals=checkoutItems.map(item=>({...item,productId:item.id,...order}));
   if(user?.email && (order.customerAadhaarFile || order.customerPanFile)){
     const currentUsers=getStorage("fitrent_users",[]);
     const updatedUsers=currentUsers.map(u=>u.email===user.email?{
@@ -5205,21 +5553,36 @@ useEffect(()=>{
     }:u);
     localStorage.setItem("fitrent_users",JSON.stringify(updatedUsers));
   }
-  if(order.couponCode){ fetch(`${API_URL}/api/coupons/redeem`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:order.couponCode})}).catch(()=>{}); }
-  // Also save to the backend, so the admin sees this order on another device too.
-  // The backend gives one sequential 5-digit number (10001, 10002, ...) — use that same number
-  // in the local copy and on the success screen, so the same number shows everywhere.
+  // Save to the backend. The server re-calculates every price itself and only saves verified amounts.
+  // If the server cannot be reached, the order is NOT placed.
   let finalOrderNo=order.order;
-  let backendSaved=false;
+  let saved=null;
   try{
-    let saved=await syncRentalsToBackend(newRentals);
-    // Render cold start: the first request can fail while waking the server — try once more.
-    if(!saved||!saved.ok){ await new Promise(r=>setTimeout(r,2000)); saved=await syncRentalsToBackend(newRentals); }
-    backendSaved=!!(saved&&saved.ok);
-    const savedNo=saved&&saved.data&&saved.data[0]&&saved.data[0].order;
-    if(/^\d{5}$/.test(String(savedNo||""))) finalOrderNo=String(savedNo);
-  }catch(e){}
-  setOrderSyncFailed(!backendSaved);
+    saved=await syncRentalsToBackend(newRentals);
+    if(!saved||(!saved.ok&&saved.status!==409&&saved.status!==400)){ await new Promise(r=>setTimeout(r,2000)); saved=await syncRentalsToBackend(newRentals); }
+  }catch(e){ saved=null; }
+  if(!saved||!saved.ok){
+    if(saved&&saved.status===409&&saved.data&&saved.data.quote){
+      setCheckoutItems(cur=>applyQuoteToItems(cur,saved.data.quote));
+      setCart(cur=>applyQuoteToItems(cur,saved.data.quote));
+      alert("Prices were updated to the latest rates. Please review your order and confirm again.");
+    } else if(saved&&saved.data&&saved.data.message){
+      alert(saved.data.message);
+    } else {
+      alert("We could not reach the server, so your order was not placed. Please check your internet and try again.");
+    }
+    return false;
+  }
+  setOrderSyncFailed(false);
+  if(order.couponCode){ fetch(`${API_URL}/api/coupons/redeem`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:order.couponCode})}).catch(()=>{}); }
+  const savedRows=Array.isArray(saved.data)?saved.data:[];
+  if(savedRows[0]){
+    const sr=savedRows[0];
+    if(/^\d{5}$/.test(String(sr.order||""))) finalOrderNo=String(sr.order);
+    order.rentTotal=sr.rentTotal;order.gstAmount=sr.gstAmount;order.totalAmount=sr.totalAmount;order.couponDiscount=sr.couponDiscount||0;order.couponCode=sr.couponCode||"";
+    customerDetails={...customerDetails,gstRate:sr.gstRate};
+    newRentals.forEach((r,idx)=>{const row=savedRows[idx]||sr;r.rentalPrice=row.rentalPrice;r.rentalBasePrice=row.rentalBasePrice;r.rentTotal=row.rentTotal;r.gstAmount=row.gstAmount;r.totalAmount=row.totalAmount;r.couponDiscount=row.couponDiscount||0;r.priceVerified=true;});
+  }
   if(guestAccount && guestAccount.status==="created"){ setUser({name:guestAccount.name,email:guestAccount.email}); }
   if(finalOrderNo!==order.order){ newRentals.forEach(r=>{r.order=finalOrderNo;}); order.order=finalOrderNo; }
   // Send emails to customer + admin (uses the final order number)
@@ -5229,9 +5592,12 @@ useEffect(()=>{
     const monthsOf=i=>i.duration||i.rentalMonths||3;
     const rentSum=newRentals.reduce((t,i)=>t+Number(i.rentalPrice||i.price)*(i.qty||1),0);
     const rentAmt=Number(order.rentTotal)||rentSum;
+    const baseSum=newRentals.reduce((t,i)=>t+Number(i.rentalBasePrice||i.rentalPrice||i.price)*(i.qty||1),0);
+    const offerAmt=Math.max(0,baseSum-rentAmt);
     const discAmt=Number(order.couponDiscount)||0;
     const hasTotal=Number(order.totalAmount)>0;
-    const gstAmt=hasTotal?(Number(order.gstAmount)||0):Math.round(Math.max(0,rentAmt-discAmt)*18/100);
+    const gstRate=customerDetails.gstRate!=null?Number(customerDetails.gstRate):18;
+    const gstAmt=hasTotal?(Number(order.gstAmount)||0):Math.round(Math.max(0,rentAmt-discAmt)*gstRate/100);
     const totalAmt=hasTotal?Number(order.totalAmount):(Math.max(0,rentAmt-discAmt)+gstAmt);
     const allSame=newRentals.every(i=>monthsOf(i)===monthsOf(newRentals[0]));
     emailSent=await sendOrderEmails({
@@ -5248,10 +5614,13 @@ useEffect(()=>{
       phone:order.customerPhone,
       product:newRentals.map(i=>`${i.name} \u00d7 ${i.qty||1}`).join(", "),
       duration:allSame?`${monthsOf(newRentals[0])} Month${monthsOf(newRentals[0])===1?"":"s"}`:newRentals.map(i=>`${i.name}: ${monthsOf(i)} mo`).join(", "),
-      rent_amount:money(rentAmt),
-      coupon_label:order.couponCode?`Coupon discount (${order.couponCode})`:"Coupon discount",
-      discount_amount:discAmt>0?`\u2212 ${money(discAmt)}`:"None",
-      gst_amount:`+ ${money(gstAmt)}`,
+      rent_amount:money(offerAmt>0?baseSum:rentAmt),
+      offer_label:offerAmt>0?`Offer discount (${Math.round(offerAmt*100/baseSum)}%)`:"",
+      offer_amount:offerAmt>0?`\u2212 ${money(offerAmt)}`:"",
+      coupon_label:discAmt>0?(order.couponCode?`Coupon discount (${order.couponCode})`:"Coupon discount"):"",
+      discount_amount:discAmt>0?`\u2212 ${money(discAmt)}`:"",
+      gst_label:gstAmt>0?`GST (${gstRate}%)`:"",
+      gst_amount:gstAmt>0?`+ ${money(gstAmt)}`:"",
       total_amount:money(totalAmt),
       amount:money(totalAmt),
       address:`${order.customerAddress}${order.customerCity?", "+order.customerCity:""}${order.customerPin?" - "+order.customerPin:""}`
@@ -5286,6 +5655,8 @@ useEffect(()=>{
     items:newRentals.map(i=>({name:i.name,qty:i.qty||1,months:i.duration||i.rentalMonths||3,price:Number(i.rentalPrice||i.price||0)*(i.qty||1)}))
   });
   setOrderDone(finalOrderNo);
+  return true;
+    } finally { placingOrderRef.current=false; }
 };
   const openProduct=(product)=>{
     productReturnRef.current={page,category:shopCategory,scrollY:window.scrollY};
@@ -5363,11 +5734,11 @@ page==="home"
   />:page==="shop"?<Shop onHome={()=>setPage("home")} initialCategory={shopCategory} onView={openProduct} onCategoryChange={setShopCategory} onAdd={add} products={catalog}/>:page==="how"?<How/>:page==="faq"?<FAQPage user={user} onHome={()=>navigate("home")}/>:page==="about"?<About/>:page==="contact"?<Contact/>:page==="admin-login"?<AdminLoginPage onLogin={adminLogin} onBack={()=>setPage("home")}/>:page==="admin"&&admin?<AdminDashboard products={catalog} onSaveProducts={setCatalog} onDeleteProduct={deleteProduct} offer={offer}
   setOffer={setOffer} returnPolicy={returnPolicy} setReturnPolicy={setReturnPolicy} onLogout={()=>{setAdmin(null);setPage("home")}}/>:<Rentals user={user} setPage={setPage} onLogout={()=>{setUser(null);setPage("home")}}/>;
   if(page==="admin"){
-    if(admin) return <AdminDashboard products={catalog} onSaveProducts={setCatalog}  onDeleteProduct={deleteProduct} offer={offer}
-  setOffer={setOffer} returnPolicy={returnPolicy} setReturnPolicy={setReturnPolicy} onLogout={()=>{setAdmin(null);setPage("home");window.history.replaceState({},"","/")}}/>;
+    if(admin) return <><AdminDashboard products={catalog} onSaveProducts={setCatalog}  onDeleteProduct={deleteProduct} offer={offer}
+  setOffer={setOffer} returnPolicy={returnPolicy} setReturnPolicy={setReturnPolicy} onLogout={()=>{setAdmin(null);setPage("home");window.history.replaceState({},"","/")}}/><AdminCatalogBar pending={pendingCatalog} showBackups={true} onSave={saveCatalogNow} onDiscard={discardCatalogChanges} loadBackups={loadCatalogBackups} onRestore={restoreCatalogBackup}/></>;
     return <AdminLoginPage onLogin={adminLogin} onBack={()=>{setPage("home");window.history.replaceState({},"","/")}}/>;
   }
-  return <><Header page={page} setPage={setPage} onNavigate={navigate} setShopCategory={setShopCategory} products={catalog.filter(p => p.enabled !== false)} cartCount={cart.reduce((s,x)=>s+x.qty,0)} user={user} setShowAuth={(mode)=>{setAuthPurpose(null);setAuth(mode)}} setShowCart={setShowCart} onLogout={()=>{setUser(null);navigate("home")}} location={selectedLocation} onChooseLocation={()=>{setLocationPincode("");setLocationError("");setShowLocationModal(true)}}/>
+  return <>{catalog.length===0&&page!=="admin"&&<div className="catalog-loading" role="status">Loading latest equipment &amp; prices… the server may take up to a minute to wake up.</div>}<Header page={page} setPage={setPage} onNavigate={navigate} setShopCategory={setShopCategory} products={catalog.filter(p => p.enabled !== false)} cartCount={cart.reduce((s,x)=>s+x.qty,0)} user={user} setShowAuth={(mode)=>{setAuthPurpose(null);setAuth(mode)}} setShowCart={setShowCart} onLogout={()=>{setUser(null);navigate("home")}} location={selectedLocation} onChooseLocation={()=>{setLocationPincode("");setLocationError("");setShowLocationModal(true)}}/>
   {showLocationModal&&page!=="admin"&&page!=="admin-login"&&<div className="location-picker-backdrop" onMouseDown={e=>{if(selectedLocation&&e.target===e.currentTarget)setShowLocationModal(false)}}>
     <section className="location-picker" role="dialog" aria-modal="true" aria-labelledby="location-picker-title">
       <span className="lp-handle" aria-hidden="true"/>
@@ -5401,6 +5772,7 @@ page==="home"
     </section>
   </div>}
   {(page!=="admin"&&page!=="admin-login")&&<><WhatsAppChat/></>}
+  {admin&&<AdminCatalogBar pending={pendingCatalog} showBackups={page==="admin"} onSave={saveCatalogNow} onDiscard={discardCatalogChanges} loadBackups={loadCatalogBackups} onRestore={restoreCatalogBackup}/>}
 {selected ?
   <ProductDetail
     p={selected}
@@ -5428,7 +5800,7 @@ page==="home"
     onClose={() => setAuth(null)}
     onLogin={login}
   />
-) : null} {checkout&&<Checkout user={user} items={checkoutItems} onClose={()=>{setCheckout(false);setCheckoutItems([])}} onSuccess={finish} location={selectedLocation}/>}{orderDone&&<OrderSuccess orderNo={orderDone} info={orderInfo} syncFailed={orderSyncFailed} onRentals={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("rentals");}} onHome={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("home");}}/>}
+) : null} {checkout&&<Checkout user={user} items={checkoutItems} onClose={()=>{setCheckout(false);setCheckoutItems([])}} onSuccess={finish} location={selectedLocation} onCityChange={(city)=>{if(city)setSelectedLocation(city);}} onPricesUpdated={(q)=>{setCheckoutItems(cur=>applyQuoteToItems(cur,q));setCart(cur=>applyQuoteToItems(cur,q));}}/>}{orderDone&&<OrderSuccess orderNo={orderDone} info={orderInfo} syncFailed={orderSyncFailed} onRentals={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("rentals");}} onHome={()=>{setOrderDone(null);setOrderSyncFailed(false);setPage("home");}}/>}
 
 
 

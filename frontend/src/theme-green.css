@@ -1018,3 +1018,55 @@ html body .lc-add button{min-height:34px;padding:0 14px;border:0;border-radius:9
 html body .lc-err{margin-top:6px;color:#b42318;font-size:12.5px}
 html body #root .lc-add input{height:36px!important;min-height:36px!important;width:140px;padding:0 12px!important;border-radius:999px!important}
 html body #root .lc-add button{height:36px}
+
+/* ===== Product detail: matched to mockup ===== */
+html body #root .detail-page .detail-category{display:inline-block;padding:7px 16px;border:1px solid #f0c4c4;border-radius:999px;background:#fdecec;color:#a42a2a;font-size:12px;font-weight:800;letter-spacing:.6px;text-transform:uppercase}
+html body #root .detail-copy .rating-large{margin:12px 0 4px;font-size:15px;color:#e8a317;display:flex;align-items:center;gap:8px}
+html body #root .detail-copy .rating-large span{color:#6b7a72;font-size:14px;font-weight:500}
+html body #root .detail-copy h1{margin:4px 0 14px;font-size:38px;line-height:1.1;font-weight:800;color:#10291f}
+html body #root .detail-meta-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:16px}
+html body #root .detail-meta-row .stock-badge{margin:0}
+html body #root .detail-meta-row .detail-weight{display:inline-flex;align-items:center;gap:12px;margin:0;padding:10px 16px;border:1px solid #e4ddca;border-radius:14px;background:#fffdf8}
+html body #root .detail-meta-row .detail-weight span{font-size:14px;color:#274137}
+html body #root .detail-meta-row .detail-weight b{font-size:16px;color:#10291f}
+html body #root .detail-price{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px;margin:0}
+html body #root .detail-price .detail-final-price{font-size:36px;font-weight:800;color:#14503a;line-height:1}
+html body #root .detail-price .detail-original-price{font-size:19px;color:#8a958f;text-decoration:line-through}
+html body #root .detail-price small{font-size:18px;color:#10291f;font-weight:500}
+html body #root .detail-price .offer-badge{align-self:center;padding:6px 14px;border-radius:999px;background:#fdecb7;color:#9a6200;font-size:13px;font-weight:800;box-shadow:none}
+html body #root .detail-gst-box{display:block;margin-top:14px;padding:16px 18px;border:1px solid #e4ddca;border-radius:18px;background:#fffdf8!important}
+html body #root .detail-gst-box .detail-gst-excl,html body #root .detail-gst-box .detail-gst-incl{display:flex;align-items:center;justify-content:space-between;gap:12px}
+html body #root .detail-gst-box .detail-gst-excl{font-size:16px;font-weight:800;color:#10291f;order:1}
+html body #root .detail-gst-box .detail-gst-excl b{font-size:17px}
+html body #root .detail-gst-box .detail-gst-incl{margin-top:8px;font-size:15px;color:#5f6f66;order:2}
+html body #root .detail-gst-box .gst-nohidden{display:inline-block;margin-top:12px;padding:5px 12px;border-radius:10px;background:#efece3;color:#5f6f66;font-size:12.5px}
+html body #root .detail-gst-box .gst-timer{margin-top:10px}
+html body #root .rent-benefits{margin-top:16px;padding:16px;border:1.5px solid #bfe0cb;border-radius:20px;background:linear-gradient(180deg,#eef8f1,#e4f3e9)}
+html body #root .rent-benefits-t{display:flex;align-items:center;gap:8px;margin-bottom:12px;color:#14503a;font-size:14px;font-weight:800;letter-spacing:.8px}
+html body #root .rent-benefits-t span{color:#e8a317;font-size:17px}
+html body #root .rent-benefits-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html body #root .rb-tile{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 12px;border:1px solid #e4ddca;border-radius:14px;background:#fffdf8}
+html body #root .rb-tile svg{flex:none}
+html body #root .rb-tile span{display:flex;flex-direction:column;min-width:0}
+html body #root .rb-tile b{font-size:14px;line-height:1.25;color:#10291f}
+html body #root .rb-tile small{margin-top:2px;font-size:12.5px;line-height:1.3;color:#5f6f66}
+html body #root .rent-benefits+.detail-desc{margin-top:16px}
+html body #root .spec-pills{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;padding:0;border:0;background:none}
+html body #root .spec-pills span{padding:9px 16px;border:1px solid #e4ddca;border-radius:999px;background:#fffdf8;color:#10291f;font-size:15px}
+@media(max-width:560px){
+  html body #root .detail-copy h1{font-size:34px}
+  html body #root .detail-price .detail-final-price{font-size:34px}
+  html body #root .rb-tile{padding:10px;gap:8px}
+  html body #root .rb-tile svg{width:26px;height:26px}
+  html body #root .rb-tile b{font-size:13.5px}
+  html body #root .rb-tile small{font-size:12px}
+}
+html body #root .detail-page .detail-gst-box{background:#fffdf8!important;border:1px solid #e4ddca!important;border-radius:18px!important}
+html body #root .detail-page .detail-price small{font-size:18px!important;font-weight:500!important;color:#10291f!important}
+html body #root .detail-page .detail-gst-box .detail-gst-incl,html body #root .detail-page .detail-gst-box .detail-gst-incl span{font-size:15px!important;font-weight:500!important;color:#5f6f66!important}
+html body #root .detail-page .detail-gst-box .detail-gst-excl,html body #root .detail-page .detail-gst-box .detail-gst-excl span{font-size:16px!important;font-weight:800!important;color:#10291f!important}
+html body #root .detail-page .detail-gst-box{width:100%!important;box-sizing:border-box}
+
+/* Catalog loading notice (no hardcoded prices while the server wakes up) */
+html body #root .catalog-loading{position:fixed;left:12px;right:84px;bottom:18px;z-index:9999;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;border-radius:14px;padding:9px 14px;font-size:12px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.12);text-align:left;line-height:1.35}
+@media(min-width:900px){html body #root .catalog-loading{right:auto;max-width:420px;left:24px}}
